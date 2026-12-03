@@ -255,20 +255,19 @@ test("cargaHorariaTotal bate com a soma dos itens após adicionar e remover item
     },
   });
 
-  const dadosItem = (horas: number) => ({
+  const dadosItem = (horario: string) => ({
     tipoAtividadeId: ambiente.tipoAtividade.id,
-    horas,
     diaSemana: DiaSemana.SEGUNDA,
-    horario: "14:00-16:00",
+    horario,
     descricao: "Orientação de TCC",
   });
 
-  await salvarItens(relatorio.id, [dadosItem(2), dadosItem(3.5)]);
+  await salvarItens(relatorio.id, [dadosItem("08:00-10:00"), dadosItem("14:00-17:30")]);
 
   let atual = await prisma.relatorio.findUniqueOrThrow({ where: { id: relatorio.id } });
   expect(atual.cargaHorariaTotal.toNumber()).toBe(5.5);
 
-  await salvarItens(relatorio.id, [dadosItem(3.5)]);
+  await salvarItens(relatorio.id, [dadosItem("14:00-17:30")]);
 
   atual = await prisma.relatorio.findUniqueOrThrow({ where: { id: relatorio.id } });
   const restantes = await prisma.itemAtividade.findMany({ where: { relatorioId: relatorio.id } });
@@ -289,16 +288,15 @@ test("tipo de atividade inativado não entra em item novo, mas o item que já o 
   ]);
   await prisma.tipoAtividade.update({ where: { id: ambiente.tipoAtividade.id }, data: { ativo: false } });
 
-  const dadosItem = (tipoAtividadeId: number) => ({
+  const dadosItem = (tipoAtividadeId: number, diaSemana: DiaSemana = DiaSemana.SEGUNDA) => ({
     tipoAtividadeId,
-    horas: 2,
-    diaSemana: DiaSemana.SEGUNDA,
+    diaSemana,
     horario: "14:00-16:00",
     descricao: "Atividade",
   });
 
   // O item original foi declarado antes da inativação: regravar a lista não o derruba.
-  await salvarItens(relatorio.id, [dadosItem(ambiente.tipoAtividade.id), dadosItem(tipoAtivo.id)]);
+  await salvarItens(relatorio.id, [dadosItem(ambiente.tipoAtividade.id), dadosItem(tipoAtivo.id, DiaSemana.TERCA)]);
 
   await expect(salvarItens(relatorio.id, [dadosItem(tipoInativo.id)])).rejects.toThrow(
     "Tipo de atividade inativo ou inexistente",
@@ -309,53 +307,32 @@ test("tipo de atividade inativado não entra em item novo, mas o item que já o 
   );
 });
 
-test("cargaHorariaTotal bate com a soma dos itens gravados mesmo quando o banco arredonda as horas", async () => {
-  const ambiente = await obterAmbiente();
-  const relatorio = await prisma.relatorio.create({
-    data: {
-      docenteId: ambiente.docente.id,
-      cursoId: ambiente.cursoCienciaComp.id,
-      periodoLetivoId: ambiente.periodo.id,
-    },
-  });
-
-  // Decimal(5,2) arredonda cada item para 0,13; somar o float cru daria 0,25.
-  const item = {
-    tipoAtividadeId: ambiente.tipoAtividade.id,
-    horas: 0.125,
-    diaSemana: DiaSemana.SEGUNDA,
-    horario: "14:00-16:00",
-    descricao: "Orientação de TCC",
-  };
-  await salvarItens(relatorio.id, [item, item]);
-
-  const atual = await prisma.relatorio.findUniqueOrThrow({ where: { id: relatorio.id } });
-  const gravados = await prisma.itemAtividade.findMany({ where: { relatorioId: relatorio.id } });
-  const centesimos = gravados.reduce((soma, gravado) => soma + Math.round(gravado.horas.toNumber() * 100), 0);
-  expect(Math.round(atual.cargaHorariaTotal.toNumber() * 100)).toBe(centesimos);
-});
-
-test("total acima do que a coluna comporta é recusado com mensagem, sem gravar nada", async () => {
+test("horário inválido ou sobreposto no mesmo dia é recusado, sem gravar nada", async () => {
   const ambiente = await obterAmbiente();
   const relatorio = await criarRelatorioComItem(ambiente, {
     docenteId: ambiente.docente.id,
     cursoId: ambiente.cursoCienciaComp.id,
     periodoLetivoId: ambiente.periodo.id,
   });
-  const item = {
+  const item = (horario: string, diaSemana: DiaSemana = DiaSemana.SEGUNDA) => ({
     tipoAtividadeId: ambiente.tipoAtividade.id,
-    horas: 999.5,
-    diaSemana: DiaSemana.SEGUNDA,
-    horario: "14:00-16:00",
+    diaSemana,
+    horario,
     descricao: "Orientação de TCC",
-  };
+  });
 
-  // Cada item cabe no teto de 999,5; onze somam 10.994,5, acima de Decimal(6,2).
-  await expect(salvarItens(relatorio.id, Array(11).fill(item))).rejects.toThrow("9.999,5");
+  for (const horario of ["tarde", "14:00", "14:15-16:00", "16:00-14:00", "14:00-14:00", "23:00-24:00"]) {
+    await expect(salvarItens(relatorio.id, [item(horario)])).rejects.toThrow("início e o fim");
+  }
+  await expect(salvarItens(relatorio.id, [item("14:00-17:00"), item("16:30-18:00")])).rejects.toThrow(
+    "sobrepostos",
+  );
+  expect(await prisma.itemAtividade.count({ where: { relatorioId: relatorio.id } })).toBe(1);
 
-  const atual = await prisma.relatorio.findUniqueOrThrow({ where: { id: relatorio.id }, include: { itens: true } });
-  expect(atual.cargaHorariaTotal.toNumber()).toBe(2);
-  expect(atual.itens).toHaveLength(1);
+  // Encostar, ou repetir o horário em outro dia, pode.
+  await salvarItens(relatorio.id, [item("14:00-17:00"), item("17:00-18:30"), item("14:00-17:00", DiaSemana.TERCA)]);
+  const atual = await prisma.relatorio.findUniqueOrThrow({ where: { id: relatorio.id } });
+  expect(atual.cargaHorariaTotal.toNumber()).toBe(7.5);
 });
 
 test("relatório aprovado não aceita alteração por nenhum caminho", async () => {
@@ -370,9 +347,8 @@ test("relatório aprovado não aceita alteração por nenhum caminho", async () 
   await salvarItens(relatorio.id, [
     {
       tipoAtividadeId: ambiente.tipoAtividade.id,
-      horas: 4,
       diaSemana: DiaSemana.TERCA,
-      horario: "10:00-12:00",
+      horario: "10:00-14:00",
       descricao: "Orientação de TCC",
     },
   ]);
@@ -386,7 +362,6 @@ test("relatório aprovado não aceita alteração por nenhum caminho", async () 
     salvarItens(relatorio.id, [
       {
         tipoAtividadeId: ambiente.tipoAtividade.id,
-        horas: 1,
         diaSemana: DiaSemana.QUARTA,
         horario: "08:00-09:00",
         descricao: "Nova tentativa",
@@ -554,7 +529,6 @@ describe("prazo de entrega", () => {
 
   const itemNovo = (tipoAtividadeId: number) => ({
     tipoAtividadeId,
-    horas: 3,
     diaSemana: DiaSemana.QUARTA,
     horario: "08:00-11:00",
     descricao: "Supervisão corrigida",

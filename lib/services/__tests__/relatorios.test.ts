@@ -50,14 +50,12 @@ async function obterAmbiente() {
   await salvarItens(relatorio.id, [
     {
       tipoAtividadeId: orientacao.id,
-      horas: 4,
       diaSemana: DiaSemana.TERCA,
       horario: "14:00–18:00",
       descricao: "Orientação de dois trabalhos de conclusão.",
     },
     {
       tipoAtividadeId: extensao.id,
-      horas: 2.5,
       diaSemana: DiaSemana.QUINTA,
       horario: "09:00–11:30",
       descricao: "Projeto de extensão na comunidade.",

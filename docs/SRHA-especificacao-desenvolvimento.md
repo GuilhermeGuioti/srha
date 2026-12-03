@@ -220,7 +220,7 @@ model EventoAuditoria {
 - **Inativar, nunca excluir** curso, usuário ou tipo de atividade que já tenha registro vinculado.
 - **Vínculo docente-curso com relatório não pode ser removido** — arquivo e painel partem dos vínculos, e o relatório sumiria da consulta.
 - **Sempre há ao menos uma secretaria ativa** — inativar ou tirar o perfil da última é recusado.
-- **Horas em múltiplos de 0,5** (no máximo 999,5 por item); o total é somado em centésimos.
+- **Horas calculadas do horário** (início e fim de meia em meia hora, fim depois do início, sem sobreposição no mesmo dia da semana).
 
 ---
 

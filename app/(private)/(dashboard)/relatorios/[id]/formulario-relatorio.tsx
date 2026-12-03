@@ -11,6 +11,7 @@ import { classeTituloSecao } from "../../../../../components/CabecalhoAdmin";
 import { IconeMais, IconeRemover } from "../../../../../components/Icones";
 import { MensagemErro } from "../../../../../components/MensagemErro";
 import { formatarHoras, ROTULO_DIA_SEMANA } from "../../../../../lib/formato";
+import { horasDoIntervalo, lerHorario, montarHorario, OPCOES_HORARIO } from "../../../../../lib/horario";
 import { acaoSalvarItens, acaoSubmeter } from "../acoes";
 
 const DIAS = Object.entries(ROTULO_DIA_SEMANA);
@@ -25,8 +26,8 @@ export type LinhaItem = {
 
 type Tipo = { id: number; descricao: string };
 
-// Campos em texto: o input só vira número na hora de salvar.
-type Rascunho = { chave: number; tipoAtividadeId: string; horas: string; diaSemana: string; horario: string; descricao: string };
+// Campos como os <select> os guardam; vazio é "ainda não escolhido".
+type Rascunho = { chave: number; tipoAtividadeId: string; diaSemana: string; inicio: string; fim: string; descricao: string };
 
 let proximaChave = 0;
 
@@ -34,13 +35,20 @@ let proximaChave = 0;
 // botão de remover) muda.
 const classeItem = "grid grid-cols-1 gap-3.5 rounded-2xl border border-borda bg-superficie-sutil p-4 sm:p-5";
 
+function horasDoRascunho({ inicio, fim }: Rascunho): number {
+  const intervalo = lerHorario(montarHorario(inicio, fim));
+  return intervalo ? horasDoIntervalo(intervalo) : 0;
+}
+
 function paraRascunho(item: LinhaItem): Rascunho {
+  // Horário antigo, digitado fora do formato, volta em branco para ser escolhido.
+  const intervalo = lerHorario(item.horario);
   return {
     chave: proximaChave++,
     tipoAtividadeId: String(item.tipoAtividadeId),
-    horas: String(item.horas),
     diaSemana: item.diaSemana,
-    horario: item.horario,
+    inicio: intervalo?.inicio ?? "",
+    fim: intervalo?.fim ?? "",
     descricao: item.descricao,
   };
 }
@@ -66,11 +74,23 @@ export function FormularioRelatorio({
   // useRef e não useState: o handler de submit roda no mesmo tick do clique.
   const vaiEnviar = useRef(false);
 
-  const total = itens.reduce((soma, item) => soma + (Number(item.horas) || 0), 0);
+  // Em leitura valem as horas gravadas, que podem não vir de um intervalo.
+  const total = somenteLeitura
+    ? itensIniciais.reduce((soma, item) => soma + item.horas, 0)
+    : itens.reduce((soma, item) => soma + horasDoRascunho(item), 0);
 
   function alterar(chave: number, campo: keyof Rascunho, valor: string) {
     setItens((atuais) =>
       atuais.map((item) => (item.chave === chave ? { ...item, [campo]: valor } : item)),
+    );
+  }
+
+  // Início que alcança o fim apaga o fim: o intervalo nunca fica invertido.
+  function alterarInicio(chave: number, inicio: string) {
+    setItens((atuais) =>
+      atuais.map((item) =>
+        item.chave === chave ? { ...item, inicio, fim: item.fim > inicio ? item.fim : "" } : item,
+      ),
     );
   }
 
@@ -80,9 +100,9 @@ export function FormularioRelatorio({
       {
         chave: proximaChave++,
         tipoAtividadeId: String(tipos[0]?.id ?? ""),
-        horas: "",
         diaSemana: DIAS[0][0],
-        horario: "",
+        inicio: "",
+        fim: "",
         descricao: "",
       },
     ]);
@@ -98,9 +118,8 @@ export function FormularioRelatorio({
         relatorioId,
         itens.map((item) => ({
           tipoAtividadeId: Number(item.tipoAtividadeId),
-          horas: Number(item.horas),
           diaSemana: item.diaSemana,
-          horario: item.horario,
+          horario: montarHorario(item.inicio, item.fim),
           descricao: item.descricao,
         })),
       );
@@ -154,7 +173,7 @@ export function FormularioRelatorio({
       {itens.map((item) => (
         <div
           key={item.chave}
-          className={`${classeItem} sm:grid-cols-[1.1fr_.8fr_.9fr_.6fr_auto]`}
+          className={`${classeItem} sm:grid-cols-[1.1fr_.8fr_.6fr_.6fr_.4fr_auto]`}
         >
           <Campo rotulo="Tipo de atividade" htmlFor={`${idBase}-tipo-${item.chave}`}>
             <select
@@ -185,28 +204,47 @@ export function FormularioRelatorio({
               ))}
             </select>
           </Campo>
-          <Campo rotulo="Horário" htmlFor={`${idBase}-horario-${item.chave}`}>
-            <input
-              id={`${idBase}-horario-${item.chave}`}
-              value={item.horario}
-              onChange={(evento) => alterar(item.chave, "horario", evento.target.value)}
+          <Campo rotulo="Início" htmlFor={`${idBase}-inicio-${item.chave}`}>
+            <select
+              id={`${idBase}-inicio-${item.chave}`}
+              value={item.inicio}
+              onChange={(evento) => alterarInicio(item.chave, evento.target.value)}
               required
-              placeholder="14:00–17:00"
-              className={`${classeCampo} font-mono`}
-            />
+              className={`${classeCampoSelect} font-mono tabular-nums`}
+            >
+              <option value="" disabled>
+                --:--
+              </option>
+              {/* O último horário não abre intervalo: não há fim depois dele. */}
+              {OPCOES_HORARIO.slice(0, -1).map((hora) => (
+                <option key={hora} value={hora}>
+                  {hora}
+                </option>
+              ))}
+            </select>
           </Campo>
-          <Campo rotulo="Horas" htmlFor={`${idBase}-horas-${item.chave}`}>
-            <input
-              id={`${idBase}-horas-${item.chave}`}
-              type="number"
-              step="0.5"
-              min="0.5"
-              value={item.horas}
-              onChange={(evento) => alterar(item.chave, "horas", evento.target.value)}
+          <Campo rotulo="Fim" htmlFor={`${idBase}-fim-${item.chave}`}>
+            <select
+              id={`${idBase}-fim-${item.chave}`}
+              value={item.fim}
+              onChange={(evento) => alterar(item.chave, "fim", evento.target.value)}
               required
-              className={`${classeCampo} font-mono tabular-nums`}
-            />
+              className={`${classeCampoSelect} font-mono tabular-nums`}
+            >
+              <option value="" disabled>
+                --:--
+              </option>
+              {OPCOES_HORARIO.filter((hora) => hora > item.inicio).map((hora) => (
+                <option key={hora} value={hora}>
+                  {hora}
+                </option>
+              ))}
+            </select>
           </Campo>
+          {/* Calculado do horário, por isso não é campo. */}
+          <ValorLido rotulo="Horas" mono>
+            {horasDoRascunho(item) ? formatarHoras(horasDoRascunho(item)) : "—"}
+          </ValorLido>
           <div className="flex items-end sm:pb-0.5">
             <AcaoTabela
               cor="devolvido"

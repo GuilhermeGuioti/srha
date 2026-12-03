@@ -262,8 +262,12 @@ Schema completo em `docs/SRHA-especificacao-desenvolvimento.md` §4. Copie de l�
   sai), e a cópia automática sem conferência.
 - **Sempre há ao menos uma secretaria ativa.** Inativar ou tirar o perfil da última é
   recusado — sem ela, ninguém mais cadastra nem reativa.
-- **Horas em múltiplos de 0,5**, no máximo 999,5 por item (zod da action, igual ao
-  `step` do campo). O total é somado em centésimos no serviço.
+- **Horas saem do horário, ninguém digita** (decisão de 2026-12-02). O docente escolhe
+  início e fim em listas de meia em meia hora, de 00:00 a 23:30, com o fim depois do
+  início; `salvarItens` calcula as horas e recusa dois itens sobrepostos no mesmo dia da
+  semana do relatório (encostar pode). `horario` é gravado como `14:00–17:00`
+  (`lib/horario.ts`). Item antigo com texto livre mantém o que foi gravado até ser
+  editado. O total é somado no serviço.
 
 ---
 

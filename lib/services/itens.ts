@@ -1,10 +1,11 @@
 import { prisma } from "../db";
 import { DiaSemana, Prisma, SituacaoRelatorio } from "../../generated/prisma/client";
+import { horasDoIntervalo, lerHorario, montarHorario, sobrepoem, type Intervalo } from "../horario";
+import { ROTULO_DIA_SEMANA } from "../formato";
 import { exigirDentroDoPrazo, travarRelatorio } from "./workflow";
 
 export type DadosItem = {
   tipoAtividadeId: number;
-  horas: number;
   diaSemana: DiaSemana;
   horario: string;
   descricao: string;
@@ -45,36 +46,56 @@ async function exigirTiposPermitidos(cliente: Prisma.TransactionClient, relatori
   }
 }
 
-const TOTAL_MAXIMO_CENTESIMOS = 999_950;
+// Cada horário precisa ser um intervalo válido, e dois itens do relatório não
+// podem ocupar o mesmo tempo no mesmo dia da semana.
+function lerIntervalos(itens: DadosItem[]): Intervalo[] {
+  const lidos: Intervalo[] = [];
+  itens.forEach((item, indice) => {
+    const intervalo = lerHorario(item.horario);
+    if (!intervalo) {
+      throw new Error("Escolha o início e o fim de cada atividade, com o fim depois do início.");
+    }
+    const conflito = lidos.find(
+      (outro, i) => itens[i].diaSemana === item.diaSemana && sobrepoem(outro, intervalo),
+    );
+    if (conflito) {
+      throw new Error(
+        `Há horários sobrepostos em ${ROTULO_DIA_SEMANA[item.diaSemana]}: ` +
+          `${montarHorario(conflito.inicio, conflito.fim)} e ${montarHorario(intervalo.inicio, intervalo.fim)}.`,
+      );
+    }
+    lidos[indice] = intervalo;
+  });
+  return lidos;
+}
 
 /**
  * Grava a lista inteira de itens do relatório: o que o docente vê na tela é o
  * que fica no banco. Substituir tudo evita rastrear id de linha na interface —
  * itens não são referenciados por nada além do próprio relatório.
- * `cargaHorariaTotal` é recalculada na mesma transação (o cliente nunca envia).
+ * As horas de cada item saem do horário, e `cargaHorariaTotal` é recalculada na
+ * mesma transação — o cliente não envia nenhum dos dois.
  */
 export async function salvarItens(relatorioId: number, itens: DadosItem[]): Promise<void> {
-  // Horas em centésimos inteiros: o banco guarda Decimal(5,2) e arredondaria
-  // cada item por conta própria, enquanto o total somado em float sairia de
-  // valores não arredondados (0,125 + 0,125 gravaria itens 0,13 + 0,13 e total
-  // 0,25). Arredondando aqui, o total é exatamente a soma do que é gravado.
-  const centesimos = itens.map((item) => Math.round(item.horas * 100));
-  const totalCentesimos = centesimos.reduce((soma, valor) => soma + valor, 0);
-  // O total é Decimal(6,2): cada item cabe no teto de 999,5, mas onze deles
-  // já estouram a coluna, e o banco recusaria com um erro cru em inglês.
-  if (totalCentesimos > TOTAL_MAXIMO_CENTESIMOS) {
-    throw new Error("A carga horária total do relatório não pode passar de 9.999,5 horas.");
-  }
+  const intervalos = lerIntervalos(itens);
+  const horas = intervalos.map(horasDoIntervalo);
+  // Sem sobreposição, o total cabe com folga no Decimal(6,2): seis dias de 24 h.
+  const total = horas.reduce((soma, valor) => soma + valor, 0);
   await prisma.$transaction(async (tx) => {
     await exigirRelatorioEditavel(tx, relatorioId);
     await exigirTiposPermitidos(tx, relatorioId, itens);
     await tx.itemAtividade.deleteMany({ where: { relatorioId } });
     await tx.itemAtividade.createMany({
-      data: itens.map((item, indice) => ({ relatorioId, ...item, horas: centesimos[indice] / 100 })),
+      data: itens.map((item, indice) => ({
+        relatorioId,
+        ...item,
+        horario: montarHorario(intervalos[indice].inicio, intervalos[indice].fim),
+        horas: horas[indice],
+      })),
     });
     await tx.relatorio.update({
       where: { id: relatorioId },
-      data: { cargaHorariaTotal: totalCentesimos / 100 },
+      data: { cargaHorariaTotal: total },
     });
   });
 }

@@ -55,7 +55,6 @@ async function criarRelatorio({ aprovado }: { aprovado: boolean }) {
   await salvarItens(relatorio.id, [
     {
       tipoAtividadeId: tipo.id,
-      horas: 4.5,
       diaSemana: DiaSemana.TERCA,
       horario: "14:00–18:30",
       descricao: "Orientação de dois trabalhos de conclusão.",

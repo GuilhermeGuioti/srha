@@ -60,11 +60,15 @@ async function obterAmbiente() {
 
   const criarRelatorio = (docenteId: number, cursoId: number, periodoLetivoId = periodo.id) =>
     prisma.relatorio.create({ data: { docenteId, cursoId, periodoLetivoId } });
-  const item = (horas: number, descricao = "Orientação de trabalhos de conclusão."): DadosItem => ({
+  // Todos começam às 14:00; o fim dá as horas. Dias diferentes para não sobrepor.
+  const item = (
+    fim: string,
+    descricao = "Orientação de trabalhos de conclusão.",
+    diaSemana: DiaSemana = DiaSemana.TERCA,
+  ): DadosItem => ({
     tipoAtividadeId: tipo.id,
-    horas,
-    diaSemana: DiaSemana.TERCA,
-    horario: "14:00-18:00",
+    diaSemana,
+    horario: `14:00-${fim}`,
     descricao,
   });
 
@@ -94,7 +98,7 @@ test("extração tem uma linha por item, com os dados do relatório e da tramita
 
   // Ana: dois itens, passou por devolução e foi aprovada.
   const aprovado = await ambiente.criarRelatorio(ambiente.ana.id, ambiente.computacao.id);
-  await salvarItens(aprovado.id, [ambiente.item(4), ambiente.item(1.5)]);
+  await salvarItens(aprovado.id, [ambiente.item("18:00"), ambiente.item("15:30", undefined, DiaSemana.QUARTA)]);
   await submeter(aprovado.id, ambiente.ana.id);
   await devolver(aprovado.id, ambiente.coordenador.id, "Detalhar os horários.");
   await submeter(aprovado.id, ambiente.ana.id);
@@ -102,7 +106,7 @@ test("extração tem uma linha por item, com os dados do relatório e da tramita
 
   // Bruno: um item, ainda em rascunho.
   const rascunho = await ambiente.criarRelatorio(ambiente.bruno.id, ambiente.software.id);
-  await salvarItens(rascunho.id, [ambiente.item(2)]);
+  await salvarItens(rascunho.id, [ambiente.item("16:00")]);
 
   // Carla: relatório sem item — não gera linha.
   await ambiente.criarRelatorio(ambiente.carla.id, ambiente.computacao.id);
@@ -114,7 +118,7 @@ test("extração tem uma linha por item, com os dados do relatório e da tramita
     ambiente.periodoAnterior.id,
   );
   await prisma.itemAtividade.create({
-    data: { relatorioId: outroPeriodo.id, ...ambiente.item(8) },
+    data: { relatorioId: outroPeriodo.id, ...ambiente.item("22:00"), horas: 8 },
   });
 
   const extracao = await extrairPeriodo(ambiente.periodo.id);
@@ -141,7 +145,7 @@ test("extração tem uma linha por item, com os dados do relatório e da tramita
     Situação: "Aprovado",
     "Tipo de atividade": "Orientação de TCC",
     "Dia da semana": "Terça",
-    Horário: "14:00-18:00",
+    Horário: "14:00–18:00",
     "Carga horária total": "5,5",
   });
   for (const coluna of ["Criado em", "Último envio em", "Última devolução em", "Aprovado em"]) {
@@ -160,7 +164,7 @@ test("extração tem uma linha por item, com os dados do relatório e da tramita
 test("descrição que começa como fórmula não vira fórmula na planilha", async () => {
   const ambiente = await obterAmbiente();
   const relatorio = await ambiente.criarRelatorio(ambiente.ana.id, ambiente.computacao.id);
-  await salvarItens(relatorio.id, [ambiente.item(2, '=HYPERLINK("http://exemplo.invalid")')]);
+  await salvarItens(relatorio.id, [ambiente.item("16:00", '=HYPERLINK("http://exemplo.invalid")')]);
 
   const { data: linhas } = lerCsv((await extrairPeriodo(ambiente.periodo.id)).csv);
 
