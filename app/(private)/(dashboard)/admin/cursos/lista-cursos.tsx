@@ -18,6 +18,10 @@ import { MensagemErro } from "../../../../../components/MensagemErro";
 import { ImportadorPlanilha } from "../../../../../components/ImportadorPlanilha";
 import { MODELOS_IMPORTACAO } from "../../../../../lib/importacao";
 import { useBusca } from "../../../../../lib/hooks/useBusca";
+import { useFiltros } from "../../../../../lib/hooks/useFiltros";
+import { contem, opcoesUnicas } from "../../../../../lib/filtro";
+import { LimparFiltros } from "../../../../../components/LimparFiltros";
+import { SeletorFiltro } from "../../../../../components/SeletorFiltro";
 import { TAMANHO_MAXIMO_CODIGO_CURSO } from "../../../../../lib/curso";
 import { acaoCriarCurso, acaoAtualizarCurso, acaoImportarCursos } from "./acoes";
 
@@ -42,12 +46,19 @@ export function ListaCursos({ cursos, periodoRotulo }: { cursos: CursoLinha[]; p
   const [pendente, startTransition] = useTransition();
   const busca = useBusca();
 
-  const cursosAtivos = cursos.filter((curso) => curso.ativo);
-  const cursosInativos = cursos.filter((curso) => !curso.ativo);
-  const visiveis = (aba === "ativos" ? cursosAtivos : cursosInativos).filter(
+  const filtros = useFiltros("coordenador", "coordenacao", "docentes");
+  const { coordenador, coordenacao, docentes } = filtros.valores;
+  const filtrados = cursos.filter(
     (curso) =>
-      curso.nome.toLowerCase().includes(busca.normalizado) || curso.codigo.toLowerCase().includes(busca.normalizado),
+      (!coordenador || curso.coordenadores.includes(coordenador)) &&
+      (!coordenacao || (curso.coordenadores.length > 0) === (coordenacao === "com")) &&
+      (!docentes || (curso.totalDocentes > 0) === (docentes === "com")) &&
+      contem(busca.normalizado, curso.nome, curso.codigo, ...curso.coordenadores),
   );
+  const cursosAtivos = filtrados.filter((curso) => curso.ativo);
+  const cursosInativos = filtrados.filter((curso) => !curso.ativo);
+  const visiveis = aba === "ativos" ? cursosAtivos : cursosInativos;
+  const filtrando = busca.normalizado !== "" || filtros.ativos;
 
   function abrirNovo() {
     setCursoEmEdicao(null);
@@ -110,11 +121,42 @@ export function ListaCursos({ cursos, periodoRotulo }: { cursos: CursoLinha[]; p
       <div className="flex flex-wrap gap-2">
         <CampoBusca
           id="busca-curso"
-          rotuloAcessivel="Buscar curso por nome ou código"
-          placeholder="Buscar por nome ou código…"
+          rotuloAcessivel="Buscar curso por nome, código ou coordenação"
+          placeholder="Buscar por curso ou coordenação…"
           valor={busca.valor}
           onChange={busca.definir}
         />
+        <SeletorFiltro
+          id="filtro-coordenador-curso"
+          rotuloAcessivel="Filtrar por coordenador"
+          valor={coordenador}
+          onChange={filtros.definir("coordenador")}
+          todos="Todos os coordenadores"
+          opcoes={opcoesUnicas(cursos.flatMap((c) => c.coordenadores), (nome) => ({ valor: nome, rotulo: nome }))}
+        />
+        <SeletorFiltro
+          id="filtro-coordenacao-curso"
+          rotuloAcessivel="Filtrar por existência de coordenação"
+          valor={coordenacao}
+          onChange={filtros.definir("coordenacao")}
+          todos="Com ou sem coordenação"
+          opcoes={[
+            { valor: "com", rotulo: "Com coordenação" },
+            { valor: "sem", rotulo: "Sem coordenação" },
+          ]}
+        />
+        <SeletorFiltro
+          id="filtro-docentes-curso"
+          rotuloAcessivel="Filtrar por existência de docentes"
+          valor={docentes}
+          onChange={filtros.definir("docentes")}
+          todos="Com ou sem docentes"
+          opcoes={[
+            { valor: "com", rotulo: "Com docentes" },
+            { valor: "sem", rotulo: "Sem docentes" },
+          ]}
+        />
+        <LimparFiltros ativo={filtrando} onLimpar={() => { filtros.limpar(); busca.definir(""); }} />
         <AbasFiltro
           aba={aba}
           onMudar={setAba}
@@ -130,7 +172,7 @@ export function ListaCursos({ cursos, periodoRotulo }: { cursos: CursoLinha[]; p
         linhas={visiveis}
         chave={(curso) => curso.id}
         vazio={
-          busca.normalizado
+          filtrando
             ? "Nenhum curso encontrado."
             : `Nenhum curso ${aba === "ativos" ? "ativo" : "inativo"}.`
         }

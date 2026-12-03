@@ -20,6 +20,9 @@ import { MensagemErro } from "../../../../../components/MensagemErro";
 import { ImportadorPlanilha } from "../../../../../components/ImportadorPlanilha";
 import { MODELOS_IMPORTACAO } from "../../../../../lib/importacao";
 import { useBusca } from "../../../../../lib/hooks/useBusca";
+import { useFiltros } from "../../../../../lib/hooks/useFiltros";
+import { contem, opcoesUnicas } from "../../../../../lib/filtro";
+import { LimparFiltros } from "../../../../../components/LimparFiltros";
 import { TAMANHO_MAXIMO_SENHA, TAMANHO_MINIMO_SENHA } from "../../../../../lib/senha";
 import { acaoCriarUsuario, acaoAtualizarUsuario, acaoDefinirSenhaProvisoria, acaoImportarUsuarios } from "./acoes";
 import { ModalVinculosUsuario, type VinculoUsuario } from "./vinculos-usuario";
@@ -52,20 +55,26 @@ const rotuloPerfil: Record<TipoPerfil, { rotulo: string; cor: "interativo" | "ap
   SECRETARIA: { rotulo: "Secretaria", cor: "neutro", forma: "circulo-vazado" },
 };
 
-type FiltroPerfil = "todos" | TipoPerfil | "nenhum";
-
-const OPCOES_FILTRO_PERFIL: { valor: FiltroPerfil; rotulo: string }[] = [
-  { valor: "todos", rotulo: "Todos os perfis" },
+const OPCOES_FILTRO_PERFIL = [
   { valor: "DOCENTE", rotulo: "Docente" },
   { valor: "COORDENADOR", rotulo: "Coordenação" },
   { valor: "SECRETARIA", rotulo: "Secretaria" },
   { valor: "nenhum", rotulo: "Sem perfil" },
 ];
 
-function temPerfil(usuario: UsuarioLinha, filtro: FiltroPerfil): boolean {
-  if (filtro === "todos") return true;
-  if (filtro === "nenhum") return usuario.perfis.length === 0;
-  return usuario.perfis.includes(filtro);
+// Perfil, curso e período valem juntos: "Docente" + um curso é quem dá aula
+// naquele curso, não um docente qualquer que por acaso o coordena.
+function casaVinculos(usuario: UsuarioLinha, perfil: string, curso: string, periodo: string): boolean {
+  if (perfil === "nenhum" && usuario.perfis.length > 0) return false;
+  if (perfil && perfil !== "nenhum" && !usuario.perfis.includes(perfil as TipoPerfil)) return false;
+  if (!curso && !periodo) return true;
+  return usuario.vinculos.some(
+    (vinculo) =>
+      (!curso || vinculo.cursoCodigo === curso) &&
+      (!periodo || (vinculo.tipo === "docente" && vinculo.periodoRotulo === periodo)) &&
+      (perfil !== "DOCENTE" || vinculo.tipo === "docente") &&
+      (perfil !== "COORDENADOR" || vinculo.tipo === "coordenador"),
+  );
 }
 
 export function ListaUsuarios({
@@ -88,7 +97,7 @@ export function ListaUsuarios({
   const [pendente, startTransition] = useTransition();
   const busca = useBusca();
   const [aba, setAba] = useState<"ativos" | "inativos">("ativos");
-  const [filtroPerfil, setFiltroPerfil] = useState<FiltroPerfil>("todos");
+  const filtros = useFiltros("perfil", "curso", "periodo", "senha");
   const [usuarioDaSenha, setUsuarioDaSenha] = useState<UsuarioLinha | null>(null);
   const [senhaProvisoria, setSenhaProvisoria] = useState("");
   const [erroSenha, setErroSenha] = useState<string | null>(null);
@@ -97,14 +106,24 @@ export function ListaUsuarios({
   const [idDosVinculos, setIdDosVinculos] = useState<number | null>(null);
   const usuarioDosVinculos = usuarios.find((usuario) => usuario.id === idDosVinculos);
 
-  const usuariosAtivos = usuarios.filter((usuario) => usuario.ativo);
-  const usuariosInativos = usuarios.filter((usuario) => !usuario.ativo);
-  const visiveis = (aba === "ativos" ? usuariosAtivos : usuariosInativos).filter(
+  const todosVinculos = usuarios.flatMap((usuario) => usuario.vinculos);
+  const { perfil, curso, periodo, senha } = filtros.valores;
+  // A contagem das abas já vem com os filtros: é o que aparece ao clicar nela.
+  const filtrados = usuarios.filter(
     (usuario) =>
-      temPerfil(usuario, filtroPerfil) &&
-      (usuario.nome.toLowerCase().includes(busca.normalizado) ||
-        usuario.email.toLowerCase().includes(busca.normalizado)),
+      casaVinculos(usuario, perfil, curso, periodo) &&
+      (!senha || usuario.senha === senha) &&
+      contem(
+        busca.normalizado,
+        usuario.nome,
+        usuario.email,
+        ...usuario.vinculos.flatMap((vinculo) => [vinculo.cursoNome, vinculo.cursoCodigo]),
+      ),
   );
+  const usuariosAtivos = filtrados.filter((usuario) => usuario.ativo);
+  const usuariosInativos = filtrados.filter((usuario) => !usuario.ativo);
+  const visiveis = aba === "ativos" ? usuariosAtivos : usuariosInativos;
+  const filtrando = busca.normalizado !== "" || filtros.ativos;
 
   function abrirNovo() {
     setUsuarioEmEdicao(null);
@@ -192,18 +211,51 @@ export function ListaUsuarios({
       <div className="flex flex-wrap gap-2">
         <CampoBusca
           id="busca-usuario"
-          rotuloAcessivel="Buscar usuário por nome ou e-mail"
-          placeholder="Buscar por nome ou e-mail…"
+          rotuloAcessivel="Buscar usuário por nome, e-mail ou curso"
+          placeholder="Buscar por nome, e-mail ou curso…"
           valor={busca.valor}
           onChange={busca.definir}
         />
         <SeletorFiltro
           id="filtro-perfil-usuario"
           rotuloAcessivel="Filtrar por perfil"
-          valor={filtroPerfil}
-          onChange={(valor) => setFiltroPerfil(valor as FiltroPerfil)}
+          valor={perfil}
+          onChange={filtros.definir("perfil")}
+          todos="Todos os perfis"
           opcoes={OPCOES_FILTRO_PERFIL}
         />
+        <SeletorFiltro
+          id="filtro-curso-usuario"
+          rotuloAcessivel="Filtrar por curso"
+          valor={curso}
+          onChange={filtros.definir("curso")}
+          todos="Todos os cursos"
+          opcoes={opcoesUnicas(todosVinculos, (v) => ({ valor: v.cursoCodigo, rotulo: v.cursoNome }))}
+        />
+        <SeletorFiltro
+          id="filtro-periodo-usuario"
+          rotuloAcessivel="Filtrar por período em que dá aula"
+          valor={periodo}
+          onChange={filtros.definir("periodo")}
+          todos="Todos os períodos"
+          opcoes={opcoesUnicas(
+            todosVinculos.flatMap((v) => (v.tipo === "docente" ? [v.periodoRotulo] : [])),
+            (rotulo) => ({ valor: rotulo, rotulo }),
+          ).reverse()}
+        />
+        <SeletorFiltro
+          id="filtro-senha-usuario"
+          rotuloAcessivel="Filtrar por situação da senha"
+          valor={senha}
+          onChange={filtros.definir("senha")}
+          todos="Qualquer senha"
+          opcoes={[
+            { valor: "nenhuma", rotulo: "Senha não definida" },
+            { valor: "provisoria", rotulo: "Senha provisória" },
+            { valor: "definida", rotulo: "Senha definida pela pessoa" },
+          ]}
+        />
+        <LimparFiltros ativo={filtrando} onLimpar={() => { filtros.limpar(); busca.definir(""); }} />
         <AbasFiltro
           aba={aba}
           onMudar={setAba}
@@ -219,7 +271,7 @@ export function ListaUsuarios({
         linhas={visiveis}
         chave={(usuario) => usuario.id}
         vazio={
-          busca.normalizado || filtroPerfil !== "todos"
+          filtrando
             ? "Nenhum usuário encontrado."
             : `Nenhum usuário ${aba === "ativos" ? "ativo" : "inativo"}.`
         }

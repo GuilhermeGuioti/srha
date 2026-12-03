@@ -439,6 +439,16 @@ de `/admin/vinculos` (`components/CamposVinculo.tsx`).
 
 ---
 
+## Filtros das listas
+
+Pedido de 2026-12-02: toda lista se filtra pelo que mostra (curso, pessoa, período,
+situação…), além da busca por texto, que **ignora caixa e acento**. Filtro é no cliente,
+sobre as linhas que a page já carregou e já restringiu por permissão. Peças:
+`lib/filtro.ts`, `useBusca`, `useFiltros`, `SeletorFiltro` e `LimparFiltros`. Contagem de
+aba sempre já com os filtros. A extração CSV (RF21) não segue os filtros da tela.
+
+---
+
 ## Duas simplificações deliberadas
 
 **Não crie pastas no disco.** O arquivamento hierárquico Ano › Semestre › Curso (RF14) é

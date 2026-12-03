@@ -15,6 +15,9 @@ import { Pill } from "../../../../components/Pill";
 import { IconeChevron } from "../../../../components/Icones";
 import { formatarData } from "../../../../lib/formato";
 import { useBusca } from "../../../../lib/hooks/useBusca";
+import { useFiltros } from "../../../../lib/hooks/useFiltros";
+import { contem, opcoesUnicas } from "../../../../lib/filtro";
+import { LimparFiltros } from "../../../../components/LimparFiltros";
 
 export type LinhaArquivo = {
   vinculoId: number;
@@ -82,7 +85,9 @@ export function ExploradorArquivo({
   // Os filtros somam à seleção da árvore (RF16) e continuam valendo ao
   // trocar de curso ou período.
   const busca = useBusca();
-  const [tipoId, setTipoId] = useState<number | "todos">("todos");
+  const filtros = useFiltros("abrangencia", "tipo", "docente");
+  const { abrangencia, tipo, docente } = filtros.valores;
+  const filtrando = busca.normalizado !== "" || filtros.ativos;
   const [aba, setAba] = useState<AbaSituacao>("todos");
   // Expandir/recolher é independente de selecionar — a árvore é navegável
   // como pasta (abre vários ramos ao mesmo tempo), mesmo que o filtro
@@ -122,15 +127,26 @@ export function ExploradorArquivo({
       (linha) => linha.ano === ano && agora >= linha.aberturaSubmissao && agora <= linha.encerramentoSubmissao,
     );
 
+  // A abrangência alarga a lista para além do curso marcado na árvore:
+  // "" é o curso, "semestre" são todos os cursos dele e "tudo" é o arquivo inteiro.
   const grupoAtual = useMemo(
     () =>
       linhas
         .filter(
           (linha) =>
-            linha.ano === selecao.ano && linha.semestre === selecao.semestre && linha.cursoId === selecao.cursoId,
+            abrangencia === "tudo" ||
+            (linha.ano === selecao.ano &&
+              linha.semestre === selecao.semestre &&
+              (abrangencia === "semestre" || linha.cursoId === selecao.cursoId)),
         )
-        .sort((a, b) => a.docenteNome.localeCompare(b.docenteNome, "pt-BR")),
-    [linhas, selecao],
+        .sort(
+          (a, b) =>
+            a.docenteNome.localeCompare(b.docenteNome, "pt-BR") ||
+            b.ano - a.ano ||
+            b.semestre - a.semestre ||
+            a.cursoNome.localeCompare(b.cursoNome, "pt-BR"),
+        ),
+    [linhas, selecao, abrangencia],
   );
 
   // Contagem de cada aba já com busca e tipo aplicados — o número é o que
@@ -139,10 +155,11 @@ export function ExploradorArquivo({
     () =>
       grupoAtual.filter(
         (linha) =>
-          linha.docenteNome.toLowerCase().includes(busca.normalizado) &&
-          (tipoId === "todos" || linha.tipoAtividadeIds.includes(tipoId)),
+          contem(busca.normalizado, linha.docenteNome, linha.cursoNome) &&
+          (!docente || linha.docenteId === Number(docente)) &&
+          (!tipo || linha.tipoAtividadeIds.includes(Number(tipo))),
       ),
-    [grupoAtual, busca.normalizado, tipoId],
+    [grupoAtual, busca.normalizado, docente, tipo],
   );
   const contagens = useMemo(() => {
     const porAba = new Map<AbaSituacao, number>([["todos", filtradoSemAba.length]]);
@@ -204,6 +221,8 @@ export function ExploradorArquivo({
 
   function selecionarCurso(ano: number, semestre: number, cursoId: number) {
     setSelecao({ ano, semestre, cursoId });
+    // Clicar num curso é pedir aquele curso: a abrangência volta a ele.
+    filtros.definir("abrangencia")("");
   }
 
   return (
@@ -218,21 +237,39 @@ export function ExploradorArquivo({
       <div className="flex flex-wrap gap-2">
         <CampoBusca
           id="busca-arquivo"
-          rotuloAcessivel="Buscar por nome do docente"
-          placeholder="Buscar por docente…"
+          rotuloAcessivel="Buscar por nome do docente ou do curso"
+          placeholder="Buscar por docente ou curso…"
           valor={busca.valor}
           onChange={busca.definir}
         />
         <SeletorFiltro
-          id="filtro-tipo-arquivo"
-          rotuloAcessivel="Filtrar por tipo de atividade"
-          valor={tipoId}
-          onChange={(valor) => setTipoId(valor === "todos" ? "todos" : Number(valor))}
+          id="filtro-abrangencia-arquivo"
+          rotuloAcessivel="Onde procurar"
+          valor={abrangencia}
+          onChange={filtros.definir("abrangencia")}
+          todos="No curso selecionado"
           opcoes={[
-            { valor: "todos", rotulo: "Todos os tipos de atividade" },
-            ...tipos.map((tipo) => ({ valor: tipo.id, rotulo: tipo.descricao })),
+            { valor: "semestre", rotulo: "Em todos os cursos do semestre" },
+            { valor: "tudo", rotulo: "Em todo o arquivo" },
           ]}
         />
+        <SeletorFiltro
+          id="filtro-docente-arquivo"
+          rotuloAcessivel="Filtrar por docente"
+          valor={docente}
+          onChange={filtros.definir("docente")}
+          todos="Todos os docentes"
+          opcoes={opcoesUnicas(linhas, (l) => ({ valor: l.docenteId, rotulo: l.docenteNome }))}
+        />
+        <SeletorFiltro
+          id="filtro-tipo-arquivo"
+          rotuloAcessivel="Filtrar por tipo de atividade"
+          valor={tipo}
+          onChange={filtros.definir("tipo")}
+          todos="Todos os tipos de atividade"
+          opcoes={tipos.map((t) => ({ valor: t.id, rotulo: t.descricao }))}
+        />
+        <LimparFiltros ativo={filtrando} onLimpar={() => { filtros.limpar(); busca.definir(""); }} />
         <AbasFiltro
           aba={aba}
           onMudar={setAba}
@@ -316,9 +353,17 @@ export function ExploradorArquivo({
             Interface, 360px). A frase de lista vazia fica fora da rolagem,
             senão seria cortada em 360px. */}
         <CartaoGrade
-          titulo={`${periodoAtual?.cursoNome} · ${selecao.ano}/${selecao.semestre}`}
+          titulo={
+            abrangencia === "tudo"
+              ? "Todo o arquivo"
+              : abrangencia === "semestre"
+                ? `Todos os cursos · ${selecao.ano}/${selecao.semestre}`
+                : `${periodoAtual?.cursoNome} · ${selecao.ano}/${selecao.semestre}`
+          }
           detalhe={
-            periodoAtual && (
+            periodoAtual && abrangencia ? (
+              `${visiveis.length} ${visiveis.length === 1 ? "linha" : "linhas"}`
+            ) : periodoAtual && (
               <>
                 {totalEntregues} de {grupoAtual.length} {grupoAtual.length === 1 ? "docente entregou" : "docentes entregaram"}
                 {" · "}
@@ -354,7 +399,14 @@ export function ExploradorArquivo({
 
           {visiveis.map((linha) => (
             <LinhaGrade key={linha.vinculoId} className={COLUNAS}>
-              <span className="text-[15px] font-medium">{linha.docenteNome}</span>
+              <span className="text-[15px] font-medium">
+                {linha.docenteNome}
+                {abrangencia && (
+                  <span className="block text-[13px] font-normal text-tinta-suave">
+                    {linha.cursoNome} · {linha.ano}/{linha.semestre}
+                  </span>
+                )}
+              </span>
               {linha.situacao ? (
                 <SituacaoPill situacao={linha.situacao} />
               ) : (

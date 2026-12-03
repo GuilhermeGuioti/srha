@@ -14,6 +14,9 @@ import { LinkAcao } from "../../../../components/LinkAcao";
 import { classeBotaoPrimario } from "../../../../components/BotaoPrimario";
 import { formatarData } from "../../../../lib/formato";
 import { useBusca } from "../../../../lib/hooks/useBusca";
+import { useFiltros } from "../../../../lib/hooks/useFiltros";
+import { contem, opcoesUnicas } from "../../../../lib/filtro";
+import { LimparFiltros } from "../../../../components/LimparFiltros";
 import type { SituacaoRelatorio } from "../../../../generated/prisma/client";
 
 export type ItemFila = {
@@ -61,12 +64,23 @@ export function ListaAvaliacao({
   const [aba, setAba] = useState<Aba>("AGUARDANDO_AVALIACAO");
   // periodos já vem ordenado do mais recente pro mais antigo — esse é o
   // período de trabalho corrente; os demais ficam a um clique de distância.
-  const [periodoId, setPeriodoId] = useState<number>(periodos[0].id);
+  const [periodoId, setPeriodoId] = useState(String(periodos[0].id));
   const busca = useBusca();
+  const filtros = useFiltros("curso", "docente");
+  const { curso, docente } = filtros.valores;
+  const filtrando = busca.normalizado !== "" || filtros.ativos;
 
+  // Período "" é todos. Busca e seletores entram antes das contagens das abas.
   const itensDoPeriodo = useMemo(
-    () => itens.filter((item) => item.periodoLetivoId === periodoId),
-    [itens, periodoId],
+    () =>
+      itens.filter(
+        (item) =>
+          (!periodoId || item.periodoLetivoId === Number(periodoId)) &&
+          (!curso || item.cursoId === Number(curso)) &&
+          (!docente || item.docenteNome === docente) &&
+          contem(busca.normalizado, item.docenteNome, item.cursoNome),
+      ),
+    [itens, periodoId, curso, docente, busca.normalizado],
   );
 
   const contagens = useMemo(
@@ -79,27 +93,24 @@ export function ListaAvaliacao({
   );
 
   const grupos = useMemo(() => {
-    const visiveis = itensDoPeriodo.filter(
-      (item) =>
-        item.situacao === aba &&
-        (item.docenteNome.toLowerCase().includes(busca.normalizado) ||
-          item.cursoNome.toLowerCase().includes(busca.normalizado)),
-    );
-    const porCurso = new Map<number, { cursoNome: string; totalDocentesNoCurso: number; itens: ItemFila[] }>();
-    for (const item of visiveis) {
-      const grupo = porCurso.get(item.cursoId);
+    // Um grupo por curso e período: o total de docentes do curso muda a cada semestre.
+    const porCurso = new Map<string, { chave: string; titulo: string; totalDocentesNoCurso: number; itens: ItemFila[] }>();
+    for (const item of itensDoPeriodo.filter((item) => item.situacao === aba)) {
+      const chave = `${item.cursoId}:${item.periodoLetivoId}`;
+      const grupo = porCurso.get(chave);
       if (grupo) {
         grupo.itens.push(item);
       } else {
-        porCurso.set(item.cursoId, {
-          cursoNome: item.cursoNome,
+        porCurso.set(chave, {
+          chave,
+          titulo: periodoId ? item.cursoNome : `${item.cursoNome} · ${item.periodoRotulo}`,
           totalDocentesNoCurso: item.totalDocentesNoCurso,
           itens: [item],
         });
       }
     }
-    return [...porCurso.values()].sort((a, b) => a.cursoNome.localeCompare(b.cursoNome, "pt-BR"));
-  }, [itensDoPeriodo, aba, busca.normalizado]);
+    return [...porCurso.values()].sort((a, b) => a.titulo.localeCompare(b.titulo, "pt-BR"));
+  }, [itensDoPeriodo, aba, periodoId]);
 
   return (
     <div className="flex flex-col gap-5">
@@ -125,9 +136,27 @@ export function ListaAvaliacao({
           id="filtro-periodo-avaliacao"
           rotuloAcessivel="Filtrar por período letivo"
           valor={periodoId}
-          onChange={(valor) => setPeriodoId(Number(valor))}
+          onChange={setPeriodoId}
+          todos="Todos os períodos"
           opcoes={periodos.map((periodo) => ({ valor: periodo.id, rotulo: periodo.rotulo }))}
         />
+        <SeletorFiltro
+          id="filtro-curso-avaliacao"
+          rotuloAcessivel="Filtrar por curso"
+          valor={curso}
+          onChange={filtros.definir("curso")}
+          todos="Todos os cursos"
+          opcoes={opcoesUnicas(itens, (item) => ({ valor: item.cursoId, rotulo: item.cursoNome }))}
+        />
+        <SeletorFiltro
+          id="filtro-docente-avaliacao"
+          rotuloAcessivel="Filtrar por docente"
+          valor={docente}
+          onChange={filtros.definir("docente")}
+          todos="Todos os docentes"
+          opcoes={opcoesUnicas(itens, (item) => ({ valor: item.docenteNome, rotulo: item.docenteNome }))}
+        />
+        <LimparFiltros ativo={filtrando} onLimpar={() => { filtros.limpar(); busca.definir(""); }} />
         <AbasFiltro
           aba={aba}
           onMudar={setAba}
@@ -137,7 +166,7 @@ export function ListaAvaliacao({
 
       {grupos.length === 0 ? (
         <AvisoVazio>
-          {busca.normalizado
+          {filtrando
             ? "Nenhum relatório encontrado."
             : `Nenhum relatório ${ABAS.find((item) => item.valor === aba)!.rotulo.toLowerCase()} nesse período.`}
         </AvisoVazio>
@@ -146,8 +175,8 @@ export function ListaAvaliacao({
         <div className="flex flex-col gap-5">
           {grupos.map((grupo) => (
             <CartaoGrade
-              key={grupo.cursoNome}
-              titulo={grupo.cursoNome}
+              key={grupo.chave}
+              titulo={grupo.titulo}
               detalhe={`${grupo.itens.length} ${grupo.itens.length === 1 ? "relatório" : "relatórios"} · ${
                 grupo.totalDocentesNoCurso
               } ${grupo.totalDocentesNoCurso === 1 ? "docente" : "docentes"} no curso`}

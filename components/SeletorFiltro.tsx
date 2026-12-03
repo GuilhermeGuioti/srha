@@ -8,12 +8,15 @@ export function SeletorFiltro({
   valor,
   onChange,
   opcoes,
+  todos,
 }: {
   id: string;
   rotuloAcessivel: string;
   valor: string | number;
   onChange: (valor: string) => void;
   opcoes: { valor: string | number; rotulo: string }[];
+  // Rótulo da opção sem filtro, de valor "".
+  todos?: string;
 }) {
   return (
     <>
@@ -24,8 +27,9 @@ export function SeletorFiltro({
         id={id}
         value={valor}
         onChange={(evento) => onChange(evento.target.value)}
-        className={`${classeCampoSelect} shadow-cartao`}
+        className={`${classeCampoSelect} max-w-full shadow-cartao`}
       >
+        {todos && <option value="">{todos}</option>}
         {opcoes.map((opcao) => (
           <option key={opcao.valor} value={opcao.valor}>
             {opcao.rotulo}

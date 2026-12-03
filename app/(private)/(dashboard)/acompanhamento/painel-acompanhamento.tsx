@@ -9,6 +9,11 @@ import { SeletorFiltro } from "../../../../components/SeletorFiltro";
 import { Horas } from "../../../../components/Horas";
 import { LinkAcao } from "../../../../components/LinkAcao";
 import { formatarData } from "../../../../lib/formato";
+import { CampoBusca } from "../../../../components/CampoBusca";
+import { LimparFiltros } from "../../../../components/LimparFiltros";
+import { useBusca } from "../../../../lib/hooks/useBusca";
+import { useFiltros } from "../../../../lib/hooks/useFiltros";
+import { contem, opcoesUnicas } from "../../../../lib/filtro";
 
 export type DocenteAcompanhamento = {
   docenteId: number;
@@ -87,7 +92,24 @@ export function PainelAcompanhamento({ grupos, podeExtrair }: { grupos: GrupoPer
   const [copiado, setCopiado] = useState(false);
 
   const grupoAtual = grupos.find((grupo) => grupo.periodoLetivoId === periodoLetivoId) ?? grupos[0];
-  const { linhas, rotulo: periodoRotulo, prazo } = grupoAtual;
+  const { rotulo: periodoRotulo, prazo } = grupoAtual;
+
+  const busca = useBusca();
+  const filtros = useFiltros("curso", "situacao");
+  const { curso, situacao } = filtros.valores;
+  const filtrando = busca.normalizado !== "" || filtros.ativos;
+  // A busca por docente refaz as contagens do curso só com quem casa; curso sem
+  // ninguém (ou sem ninguém na situação escolhida) sai da tabela.
+  const linhas = grupoAtual.linhas
+    .filter((linha) => !curso || linha.cursoId === Number(curso))
+    .map((linha) => {
+      const filtrada = { ...linha };
+      for (const { chave } of SEGMENTOS) {
+        filtrada[chave] = linha[chave].filter((docente) => contem(busca.normalizado, docente.docenteNome));
+      }
+      return filtrada;
+    })
+    .filter((linha) => (situacao ? linha[situacao as ChaveSegmento].length > 0 : totalDocentes(linha) > 0));
 
   function mudarPeriodo(novoPeriodoLetivoId: number) {
     setPeriodoLetivoId(novoPeriodoLetivoId);
@@ -188,12 +210,39 @@ export function PainelAcompanhamento({ grupos, podeExtrair }: { grupos: GrupoPer
         }
       />
 
+      <div className="flex flex-wrap gap-2">
+        <CampoBusca
+          id="busca-acompanhamento"
+          rotuloAcessivel="Buscar por nome do docente"
+          placeholder="Buscar por docente…"
+          valor={busca.valor}
+          onChange={busca.definir}
+        />
+        <SeletorFiltro
+          id="filtro-curso-acompanhamento"
+          rotuloAcessivel="Filtrar por curso"
+          valor={curso}
+          onChange={filtros.definir("curso")}
+          todos="Todos os cursos"
+          opcoes={opcoesUnicas(grupos.flatMap((g) => g.linhas), (l) => ({ valor: l.cursoId, rotulo: l.cursoNome }))}
+        />
+        <SeletorFiltro
+          id="filtro-situacao-acompanhamento"
+          rotuloAcessivel="Mostrar cursos com docentes na situação"
+          valor={situacao}
+          onChange={filtros.definir("situacao")}
+          todos="Todas as situações"
+          opcoes={SEGMENTOS.map((s) => ({ valor: s.chave, rotulo: `Com ${s.rotulo.toLowerCase()}` }))}
+        />
+        <LimparFiltros ativo={filtrando} onLimpar={() => { filtros.limpar(); busca.definir(""); }} />
+      </div>
+
       <Tabela
         colunas={colunasTabela}
         linhas={linhas}
         chave={(linha) => linha.cursoId}
         minWidthPx={860}
-        vazio="Nenhum curso neste período."
+        vazio={filtrando ? "Nenhum curso com esses filtros." : "Nenhum curso neste período."}
       />
 
       <div className="flex flex-wrap gap-x-5 gap-y-2 text-[13px] text-tinta-suave">

@@ -9,6 +9,10 @@ import { Campo, classeCampo, classeCampoSelect } from "../../../../../components
 import { Tabela } from "../../../../../components/Tabela";
 import { CabecalhoAdmin } from "../../../../../components/CabecalhoAdmin";
 import { AbasFiltro } from "../../../../../components/AbasFiltro";
+import { SeletorFiltro } from "../../../../../components/SeletorFiltro";
+import { LimparFiltros } from "../../../../../components/LimparFiltros";
+import { useFiltros } from "../../../../../lib/hooks/useFiltros";
+import { opcoesUnicas } from "../../../../../lib/filtro";
 import { AcaoTabela } from "../../../../../components/AcaoTabela";
 import { IconeEditar } from "../../../../../components/Icones";
 import { MensagemErro } from "../../../../../components/MensagemErro";
@@ -52,9 +56,16 @@ export function ListaPeriodos({ periodos }: { periodos: PeriodoLinha[] }) {
   // Período recém-criado com docentes no anterior a renovar.
   const [renovacao, setRenovacao] = useState<{ periodoId: number; previa: PreviaRenovacao } | null>(null);
 
-  const visiveis = periodos.filter((periodo) => aba === "TODOS" || situacaoPeriodo(periodo) === aba);
+  const filtros = useFiltros("ano", "semestre");
+  const { ano: anoFiltro, semestre: semestreFiltro } = filtros.valores;
+  const filtrados = periodos.filter(
+    (periodo) =>
+      (!anoFiltro || periodo.ano === Number(anoFiltro)) &&
+      (!semestreFiltro || periodo.semestre === Number(semestreFiltro)),
+  );
+  const visiveis = filtrados.filter((periodo) => aba === "TODOS" || situacaoPeriodo(periodo) === aba);
   const contagem = (chave: ChaveSituacaoPeriodo) =>
-    periodos.filter((periodo) => situacaoPeriodo(periodo) === chave).length;
+    filtrados.filter((periodo) => situacaoPeriodo(periodo) === chave).length;
 
   function abrirNovo() {
     setPeriodoEmEdicao(null);
@@ -123,22 +134,44 @@ export function ListaPeriodos({ periodos }: { periodos: PeriodoLinha[] }) {
         }
       />
 
-      <AbasFiltro
-        aba={aba}
-        onMudar={setAba}
-        opcoes={[
-          { valor: "TODOS", rotulo: "Todos", contagem: periodos.length },
-          { valor: "AGENDADO", rotulo: "Agendados", contagem: contagem("AGENDADO") },
-          { valor: "ABERTO", rotulo: "Abertos", contagem: contagem("ABERTO") },
-          { valor: "ENCERRADO", rotulo: "Encerrados", contagem: contagem("ENCERRADO") },
-        ]}
-      />
+      <div className="flex flex-wrap gap-2">
+        <SeletorFiltro
+          id="filtro-ano-periodo"
+          rotuloAcessivel="Filtrar por ano"
+          valor={anoFiltro}
+          onChange={filtros.definir("ano")}
+          todos="Todos os anos"
+          opcoes={opcoesUnicas(periodos, (p) => ({ valor: p.ano, rotulo: String(p.ano) })).reverse()}
+        />
+        <SeletorFiltro
+          id="filtro-semestre-periodo"
+          rotuloAcessivel="Filtrar por semestre"
+          valor={semestreFiltro}
+          onChange={filtros.definir("semestre")}
+          todos="Os dois semestres"
+          opcoes={[
+            { valor: 1, rotulo: "1º semestre" },
+            { valor: 2, rotulo: "2º semestre" },
+          ]}
+        />
+        <LimparFiltros ativo={filtros.ativos} onLimpar={filtros.limpar} />
+        <AbasFiltro
+          aba={aba}
+          onMudar={setAba}
+          opcoes={[
+            { valor: "TODOS", rotulo: "Todos", contagem: filtrados.length },
+            { valor: "AGENDADO", rotulo: "Agendados", contagem: contagem("AGENDADO") },
+            { valor: "ABERTO", rotulo: "Abertos", contagem: contagem("ABERTO") },
+            { valor: "ENCERRADO", rotulo: "Encerrados", contagem: contagem("ENCERRADO") },
+          ]}
+        />
+      </div>
 
       <Tabela<PeriodoLinha>
         minWidthPx={560}
         linhas={visiveis}
         chave={(periodo) => periodo.id}
-        vazio={periodos.length === 0 ? "Nenhum período letivo cadastrado." : "Nenhum período nessa situação."}
+        vazio={periodos.length === 0 ? "Nenhum período letivo cadastrado." : "Nenhum período com esses filtros."}
         colunas={[
           {
             cabecalho: "Período",

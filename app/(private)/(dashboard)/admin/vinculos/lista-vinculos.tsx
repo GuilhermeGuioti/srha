@@ -18,6 +18,9 @@ import { IconeRemover } from "../../../../../components/Icones";
 import { ImportadorPlanilha } from "../../../../../components/ImportadorPlanilha";
 import { MODELOS_IMPORTACAO } from "../../../../../lib/importacao";
 import { useBusca } from "../../../../../lib/hooks/useBusca";
+import { useFiltros } from "../../../../../lib/hooks/useFiltros";
+import { contem, opcoesUnicas } from "../../../../../lib/filtro";
+import { LimparFiltros } from "../../../../../components/LimparFiltros";
 import {
   acaoPreviaRenovacao,
   acaoRenovarVinculos,
@@ -71,24 +74,34 @@ export function ListaVinculos({
   const [, startTransition] = useTransition();
   const buscaDocentes = useBusca();
   const buscaCoordenadores = useBusca();
-  const [periodoFiltroId, setPeriodoFiltroId] = useState<number | "todos">("todos");
+  const filtrosDocentes = useFiltros("curso", "pessoa", "periodo");
+  const filtrosCoordenadores = useFiltros("curso", "pessoa");
   // Período encerrado não ganha nem perde docente: fica só no filtro, para consulta.
   const periodosAbertos = periodos.filter((periodo) => !periodo.encerrado);
 
   const docentesFiltrados = vinculosDocente.filter(
-    (vinculo) =>
-      (periodoFiltroId === "todos" || vinculo.periodoLetivoId === periodoFiltroId) &&
-      (vinculo.docenteNome.toLowerCase().includes(buscaDocentes.normalizado) ||
-        vinculo.cursoNome.toLowerCase().includes(buscaDocentes.normalizado) ||
-        vinculo.cursoCodigo.toLowerCase().includes(buscaDocentes.normalizado)),
+    ({ cursoId, cursoNome, cursoCodigo, docenteId, docenteNome, periodoLetivoId }) => {
+      const { curso, pessoa, periodo } = filtrosDocentes.valores;
+      return (
+        (!curso || cursoId === Number(curso)) &&
+        (!pessoa || docenteId === Number(pessoa)) &&
+        (!periodo || periodoLetivoId === Number(periodo)) &&
+        contem(buscaDocentes.normalizado, docenteNome, cursoNome, cursoCodigo)
+      );
+    },
   );
-
   const coordenadoresFiltrados = vinculosCoordenador.filter(
-    (vinculo) =>
-      vinculo.coordenadorNome.toLowerCase().includes(buscaCoordenadores.normalizado) ||
-      vinculo.cursoNome.toLowerCase().includes(buscaCoordenadores.normalizado) ||
-      vinculo.cursoCodigo.toLowerCase().includes(buscaCoordenadores.normalizado),
+    ({ cursoId, cursoNome, cursoCodigo, coordenadorId, coordenadorNome }) => {
+      const { curso, pessoa } = filtrosCoordenadores.valores;
+      return (
+        (!curso || cursoId === Number(curso)) &&
+        (!pessoa || coordenadorId === Number(pessoa)) &&
+        contem(buscaCoordenadores.normalizado, coordenadorNome, cursoNome, cursoCodigo)
+      );
+    },
   );
+  const filtrandoDocentes = buscaDocentes.normalizado !== "" || filtrosDocentes.ativos;
+  const filtrandoCoordenadores = buscaCoordenadores.normalizado !== "" || filtrosCoordenadores.ativos;
 
   function abrirNovo(novoModo: TipoVinculo) {
     setModo(novoModo);
@@ -163,14 +176,32 @@ export function ListaVinculos({
                 onChange={buscaDocentes.definir}
               />
               <SeletorFiltro
+                id="filtro-curso-docentes"
+                rotuloAcessivel="Filtrar docentes por curso"
+                valor={filtrosDocentes.valores.curso}
+                onChange={filtrosDocentes.definir("curso")}
+                todos="Todos os cursos"
+                opcoes={opcoesUnicas(vinculosDocente, (v) => ({ valor: v.cursoId, rotulo: v.cursoNome }))}
+              />
+              <SeletorFiltro
+                id="filtro-pessoa-docentes"
+                rotuloAcessivel="Filtrar por docente"
+                valor={filtrosDocentes.valores.pessoa}
+                onChange={filtrosDocentes.definir("pessoa")}
+                todos="Todos os docentes"
+                opcoes={opcoesUnicas(vinculosDocente, (v) => ({ valor: v.docenteId, rotulo: v.docenteNome }))}
+              />
+              <SeletorFiltro
                 id="filtro-periodo-docentes"
                 rotuloAcessivel="Filtrar por período letivo"
-                valor={periodoFiltroId}
-                onChange={(valor) => setPeriodoFiltroId(valor === "todos" ? "todos" : Number(valor))}
-                opcoes={[
-                  { valor: "todos", rotulo: "Todos os períodos" },
-                  ...periodos.map((periodo) => ({ valor: periodo.id, rotulo: periodo.rotulo })),
-                ]}
+                valor={filtrosDocentes.valores.periodo}
+                onChange={filtrosDocentes.definir("periodo")}
+                todos="Todos os períodos"
+                opcoes={periodos.map((periodo) => ({ valor: periodo.id, rotulo: periodo.rotulo }))}
+              />
+              <LimparFiltros
+                ativo={filtrandoDocentes}
+                onLimpar={() => { filtrosDocentes.limpar(); buscaDocentes.definir(""); }}
               />
             </div>
 
@@ -179,7 +210,7 @@ export function ListaVinculos({
               linhas={docentesFiltrados}
               chave={(vinculo) => vinculo.id}
               vazio={
-                buscaDocentes.normalizado || periodoFiltroId !== "todos"
+                filtrandoDocentes
                   ? "Nenhum vínculo encontrado."
                   : "Nenhum docente vinculado."
               }
@@ -237,13 +268,33 @@ export function ListaVinculos({
             }
           />
 
-          <div className="flex gap-2">
+          <div className="flex flex-wrap gap-2">
             <CampoBusca
               id="busca-coordenadores"
               rotuloAcessivel="Buscar por nome do coordenador, nome ou código do curso"
               placeholder="Buscar por coordenador ou curso…"
               valor={buscaCoordenadores.valor}
               onChange={buscaCoordenadores.definir}
+            />
+            <SeletorFiltro
+              id="filtro-curso-coordenadores"
+              rotuloAcessivel="Filtrar coordenadores por curso"
+              valor={filtrosCoordenadores.valores.curso}
+              onChange={filtrosCoordenadores.definir("curso")}
+              todos="Todos os cursos"
+              opcoes={opcoesUnicas(vinculosCoordenador, (v) => ({ valor: v.cursoId, rotulo: v.cursoNome }))}
+            />
+            <SeletorFiltro
+              id="filtro-pessoa-coordenadores"
+              rotuloAcessivel="Filtrar por coordenador"
+              valor={filtrosCoordenadores.valores.pessoa}
+              onChange={filtrosCoordenadores.definir("pessoa")}
+              todos="Todos os coordenadores"
+              opcoes={opcoesUnicas(vinculosCoordenador, (v) => ({ valor: v.coordenadorId, rotulo: v.coordenadorNome }))}
+            />
+            <LimparFiltros
+              ativo={filtrandoCoordenadores}
+              onLimpar={() => { filtrosCoordenadores.limpar(); buscaCoordenadores.definir(""); }}
             />
           </div>
 
@@ -252,7 +303,7 @@ export function ListaVinculos({
             linhas={coordenadoresFiltrados}
             chave={(vinculo) => vinculo.id}
             vazio={
-              buscaCoordenadores.normalizado ? "Nenhum vínculo encontrado." : "Nenhum coordenador vinculado."
+              filtrandoCoordenadores ? "Nenhum vínculo encontrado." : "Nenhum coordenador vinculado."
             }
             colunas={[
               {
