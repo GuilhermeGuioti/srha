@@ -1,4 +1,7 @@
-import { Fragment, type Key, type ReactNode } from "react";
+"use client";
+
+import { Fragment, useState, type Key, type ReactNode } from "react";
+import { LINHAS_POR_PAGINA, Paginacao } from "./Paginacao";
 import { TabelaAdmin } from "./TabelaAdmin";
 import { LinhaVazia } from "./LinhaVazia";
 
@@ -17,6 +20,7 @@ export function Tabela<T>({
   minWidthPx,
   vazio,
   linhaExtra,
+  reiniciarEm,
 }: {
   colunas: ColunaTabela<T>[];
   linhas: T[];
@@ -24,10 +28,19 @@ export function Tabela<T>({
   minWidthPx: number;
   vazio: ReactNode;
   linhaExtra?: (linha: T) => ReactNode;
+  // Os filtros em vigor, num texto: mudou, a lista volta à primeira página.
+  reiniciarEm: string;
 }) {
+  const [posicao, setPosicao] = useState({ pagina: 1, reiniciarEm });
+  if (posicao.reiniciarEm !== reiniciarEm) setPosicao({ pagina: 1, reiniciarEm });
+  // Remover a última linha da última página recua uma.
+  const pagina = Math.min(posicao.pagina, Math.max(1, Math.ceil(linhas.length / LINHAS_POR_PAGINA)));
+  const daPagina = linhas.slice((pagina - 1) * LINHAS_POR_PAGINA, pagina * LINHAS_POR_PAGINA);
+
   const layoutFixo = colunas.some((coluna) => coluna.largura);
 
   return (
+    <div className="flex flex-col gap-3">
     <TabelaAdmin minWidthPx={minWidthPx} layoutFixo={layoutFixo}>
       <thead>
         <tr className="border-b border-borda bg-superficie-sutil text-[13px] text-tinta-suave">
@@ -45,7 +58,7 @@ export function Tabela<T>({
       </thead>
       <tbody>
         {linhas.length === 0 && <LinhaVazia colSpan={colunas.length}>{vazio}</LinhaVazia>}
-        {linhas.map((linha) => (
+        {daPagina.map((linha) => (
           <Fragment key={chave(linha)}>
             <tr className="border-b border-borda/70 transition-colors last:border-0 hover:bg-superficie-sutil">
               {colunas.map((coluna, indice) => (
@@ -62,5 +75,7 @@ export function Tabela<T>({
         ))}
       </tbody>
     </TabelaAdmin>
+      <Paginacao pagina={pagina} total={linhas.length} onMudar={(nova) => setPosicao({ pagina: nova, reiniciarEm })} />
+    </div>
   );
 }

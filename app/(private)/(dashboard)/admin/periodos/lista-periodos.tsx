@@ -169,6 +169,7 @@ export function ListaPeriodos({ periodos }: { periodos: PeriodoLinha[] }) {
 
       <Tabela<PeriodoLinha>
         minWidthPx={560}
+        reiniciarEm={JSON.stringify([filtros.valores, aba])}
         linhas={visiveis}
         chave={(periodo) => periodo.id}
         vazio={periodos.length === 0 ? "Nenhum período letivo cadastrado." : "Nenhum período com esses filtros."}

@@ -49,6 +49,7 @@ export function ModalVinculosUsuario({
   const [valores, setValores] = useState(() => valoresIniciais("docente", pessoa.id, periodos));
   const [erro, setErro] = useState<string | null>(null);
   const [pendente, startTransition] = useTransition();
+  const [verAnteriores, setVerAnteriores] = useState(false);
 
   const coordenacao = pessoa.vinculos.filter((vinculo) => vinculo.tipo === "coordenador");
   const docenciaPorPeriodo = new Map<string, { encerrado: boolean; vinculos: VinculoUsuario[] }>();
@@ -57,6 +58,22 @@ export function ModalVinculosUsuario({
     const grupo = docenciaPorPeriodo.get(vinculo.periodoRotulo) ?? { encerrado: vinculo.encerrado, vinculos: [] };
     grupo.vinculos.push(vinculo);
     docenciaPorPeriodo.set(vinculo.periodoRotulo, grupo);
+  }
+
+  const grupos = [...docenciaPorPeriodo];
+  const atuais = grupos.filter(([, grupo]) => !grupo.encerrado);
+  const anteriores = grupos.filter(([, grupo]) => grupo.encerrado);
+
+  function blocoPeriodo([periodo, grupo]: (typeof grupos)[number]) {
+    return (
+      <div key={periodo}>
+        <div className="text-[13px] text-tinta-suave">
+          <span className="font-mono font-medium tabular-nums">{periodo}</span>
+          {grupo.encerrado && " · encerrado"}
+        </div>
+        <ul className={classeListaBloco}>{grupo.vinculos.map(linha)}</ul>
+      </div>
+    );
   }
 
   function acrescentar() {
@@ -188,20 +205,23 @@ export function ModalVinculosUsuario({
           </section>
           <section>
             <h3 className={classeTituloBloco}>Docência</h3>
-            {docenciaPorPeriodo.size === 0 ? (
-              <p className="mt-1.5 text-[15px] text-tinta-suave">Não dá aula em nenhum curso.</p>
-            ) : (
-              <div className="mt-1.5 flex flex-col gap-3">
-                {[...docenciaPorPeriodo].map(([periodo, grupo]) => (
-                  <div key={periodo}>
-                    <div className="text-[13px] text-tinta-suave">
-                      <span className="font-mono font-medium tabular-nums">{periodo}</span>
-                      {grupo.encerrado && " · encerrado"}
-                    </div>
-                    <ul className={classeListaBloco}>{grupo.vinculos.map(linha)}</ul>
-                  </div>
-                ))}
-              </div>
+            <div id={`${id}-docencia`} className="mt-1.5 flex flex-col gap-3">
+              {atuais.length === 0 && (
+                <p className="text-[15px] text-tinta-suave">Não dá aula em nenhum curso no período atual.</p>
+              )}
+              {atuais.map(blocoPeriodo)}
+              {verAnteriores && anteriores.map(blocoPeriodo)}
+            </div>
+            {anteriores.length > 0 && (
+              <button
+                type="button"
+                onClick={() => setVerAnteriores(!verAnteriores)}
+                aria-expanded={verAnteriores}
+                aria-controls={`${id}-docencia`}
+                className="mt-2 min-h-11 rounded-lg text-[15px] font-semibold text-azul-interativo hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-azul-interativo"
+              >
+                {verAnteriores ? "Ocultar períodos anteriores" : `Ver períodos anteriores (${anteriores.length})`}
+              </button>
             )}
           </section>
         </div>

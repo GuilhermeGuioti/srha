@@ -12,6 +12,8 @@ import { Destaque } from "../../../../../components/Destaque";
 import { SeletorFiltro } from "../../../../../components/SeletorFiltro";
 import { Tabela } from "../../../../../components/Tabela";
 import { CabecalhoAdmin } from "../../../../../components/CabecalhoAdmin";
+import { AbasFiltro } from "../../../../../components/AbasFiltro";
+import { Cartao } from "../../../../../components/Cartao";
 import { CampoBusca } from "../../../../../components/CampoBusca";
 import { AcaoTabela } from "../../../../../components/AcaoTabela";
 import { IconeRemover } from "../../../../../components/Icones";
@@ -71,6 +73,7 @@ export function ListaVinculos({
   // Os modais são montados só abertos, para o formulário abrir zerado.
   const [modo, setModo] = useState<TipoVinculo | null>(null);
   const [renovando, setRenovando] = useState(false);
+  const [aba, setAba] = useState<TipoVinculo>("docente");
   const [, startTransition] = useTransition();
   const buscaDocentes = useBusca();
   const buscaCoordenadores = useBusca();
@@ -80,12 +83,13 @@ export function ListaVinculos({
   const periodosAbertos = periodos.filter((periodo) => !periodo.encerrado);
 
   const docentesFiltrados = vinculosDocente.filter(
-    ({ cursoId, cursoNome, cursoCodigo, docenteId, docenteNome, periodoLetivoId }) => {
+    ({ cursoId, cursoNome, cursoCodigo, docenteId, docenteNome, periodoLetivoId, encerrado }) => {
       const { curso, pessoa, periodo } = filtrosDocentes.valores;
       return (
         (!curso || cursoId === Number(curso)) &&
         (!pessoa || docenteId === Number(pessoa)) &&
-        (!periodo || periodoLetivoId === Number(periodo)) &&
+        // "" são os períodos atuais (não encerrados), o que a tela mostra ao abrir.
+        (periodo === "todos" || (periodo ? periodoLetivoId === Number(periodo) : !encerrado)) &&
         contem(buscaDocentes.normalizado, docenteNome, cursoNome, cursoCodigo)
       );
     },
@@ -102,6 +106,8 @@ export function ListaVinculos({
   );
   const filtrandoDocentes = buscaDocentes.normalizado !== "" || filtrosDocentes.ativos;
   const filtrandoCoordenadores = buscaCoordenadores.normalizado !== "" || filtrosCoordenadores.ativos;
+  // Sem período cadastrado não há o que listar de docente.
+  const abaAtiva: TipoVinculo = periodos.length === 0 ? "coordenador" : aba;
 
   function abrirNovo(novoModo: TipoVinculo) {
     setModo(novoModo);
@@ -122,7 +128,7 @@ export function ListaVinculos({
   }
 
   return (
-    <div className="flex flex-col gap-8">
+    <div className="flex flex-col gap-5">
       <CabecalhoAdmin
         titulo="Vínculos"
         subtitulo={
@@ -141,8 +147,18 @@ export function ListaVinculos({
         </Destaque>
       )}
 
-      <div className="grid grid-cols-1 gap-6 lg:grid-cols-2 lg:items-start">
-        {periodos.length > 0 && (
+      {periodos.length > 0 && (
+        <AbasFiltro
+          aba={abaAtiva}
+          onMudar={setAba}
+          opcoes={[
+            { valor: "docente", rotulo: "Docentes", contagem: docentesFiltrados.length },
+            { valor: "coordenador", rotulo: "Coordenadores", contagem: coordenadoresFiltrados.length },
+          ]}
+        />
+      )}
+
+        {abaAtiva === "docente" && (
           <section className="flex flex-col gap-4">
             <CabecalhoAdmin
               nivel={2}
@@ -167,7 +183,7 @@ export function ListaVinculos({
               }
             />
 
-            <div className="flex flex-wrap gap-2">
+            <Cartao className="flex flex-wrap gap-2 p-4">
               <CampoBusca
                 id="busca-docentes"
                 rotuloAcessivel="Buscar por nome do docente, nome ou código do curso"
@@ -196,31 +212,35 @@ export function ListaVinculos({
                 rotuloAcessivel="Filtrar por período letivo"
                 valor={filtrosDocentes.valores.periodo}
                 onChange={filtrosDocentes.definir("periodo")}
-                todos="Todos os períodos"
-                opcoes={periodos.map((periodo) => ({ valor: periodo.id, rotulo: periodo.rotulo }))}
+                opcoes={[
+                  { valor: "", rotulo: "Períodos atuais" },
+                  { valor: "todos", rotulo: "Todos os períodos" },
+                  ...periodos.map((periodo) => ({ valor: periodo.id, rotulo: periodo.rotulo })),
+                ]}
               />
               <LimparFiltros
                 ativo={filtrandoDocentes}
                 onLimpar={() => { filtrosDocentes.limpar(); buscaDocentes.definir(""); }}
               />
-            </div>
+            </Cartao>
 
             <Tabela<VinculoDocente>
-              minWidthPx={0}
+              minWidthPx={560}
+              reiniciarEm={JSON.stringify([buscaDocentes.normalizado, filtrosDocentes.valores])}
               linhas={docentesFiltrados}
               chave={(vinculo) => vinculo.id}
               vazio={
                 filtrandoDocentes
                   ? "Nenhum vínculo encontrado."
-                  : "Nenhum docente vinculado."
+                  : "Nenhum docente vinculado nos períodos atuais."
               }
               colunas={[
+                { cabecalho: "Docente", largura: "38%", render: (vinculo) => vinculo.docenteNome },
                 {
                   cabecalho: "Curso",
                   largura: "38%",
                   render: (vinculo) => <NomeCurso codigo={vinculo.cursoCodigo} nome={vinculo.cursoNome} />,
                 },
-                { cabecalho: "Docente", largura: "38%", render: (vinculo) => vinculo.docenteNome },
                 {
                   cabecalho: "Período",
                   largura: "12%",
@@ -247,91 +267,93 @@ export function ListaVinculos({
           </section>
         )}
 
-        <section className="flex flex-col gap-4">
-          <CabecalhoAdmin
-            nivel={2}
-            titulo="Coordenadores por curso"
-            acao={
-              <>
-                <ImportadorPlanilha
-                  modelo={MODELOS_IMPORTACAO.vinculosCoordenador}
-                  eyebrow="ADMINISTRAÇÃO · VÍNCULOS"
-                  titulo="Importar vínculos de coordenadores"
-                  descricao="Um vínculo por linha, com o curso pelo código. O primeiro coordenador ativo cadastrado para o curso recebe os relatórios para avaliação — as linhas são gravadas na ordem da planilha. Vínculo que já existe é ignorado."
-                  complementoAcessivel="de vínculos de coordenadores"
-                  acao={acaoImportarVinculosCoordenador}
-                />
-                <BotaoPrimario onClick={() => abrirNovo("coordenador")} icone>
-                  Vincular coordenador
-                </BotaoPrimario>
-              </>
-            }
-          />
+        {abaAtiva === "coordenador" && (
+          <section className="flex flex-col gap-4">
+            <CabecalhoAdmin
+              nivel={2}
+              titulo="Coordenadores por curso"
+              acao={
+                <>
+                  <ImportadorPlanilha
+                    modelo={MODELOS_IMPORTACAO.vinculosCoordenador}
+                    eyebrow="ADMINISTRAÇÃO · VÍNCULOS"
+                    titulo="Importar vínculos de coordenadores"
+                    descricao="Um vínculo por linha, com o curso pelo código. O primeiro coordenador ativo cadastrado para o curso recebe os relatórios para avaliação — as linhas são gravadas na ordem da planilha. Vínculo que já existe é ignorado."
+                    complementoAcessivel="de vínculos de coordenadores"
+                    acao={acaoImportarVinculosCoordenador}
+                  />
+                  <BotaoPrimario onClick={() => abrirNovo("coordenador")} icone>
+                    Vincular coordenador
+                  </BotaoPrimario>
+                </>
+              }
+            />
 
-          <div className="flex flex-wrap gap-2">
-            <CampoBusca
-              id="busca-coordenadores"
-              rotuloAcessivel="Buscar por nome do coordenador, nome ou código do curso"
-              placeholder="Buscar por coordenador ou curso…"
-              valor={buscaCoordenadores.valor}
-              onChange={buscaCoordenadores.definir}
-            />
-            <SeletorFiltro
-              id="filtro-curso-coordenadores"
-              rotuloAcessivel="Filtrar coordenadores por curso"
-              valor={filtrosCoordenadores.valores.curso}
-              onChange={filtrosCoordenadores.definir("curso")}
-              todos="Todos os cursos"
-              opcoes={opcoesUnicas(vinculosCoordenador, (v) => ({ valor: v.cursoId, rotulo: v.cursoNome }))}
-            />
-            <SeletorFiltro
-              id="filtro-pessoa-coordenadores"
-              rotuloAcessivel="Filtrar por coordenador"
-              valor={filtrosCoordenadores.valores.pessoa}
-              onChange={filtrosCoordenadores.definir("pessoa")}
-              todos="Todos os coordenadores"
-              opcoes={opcoesUnicas(vinculosCoordenador, (v) => ({ valor: v.coordenadorId, rotulo: v.coordenadorNome }))}
-            />
-            <LimparFiltros
-              ativo={filtrandoCoordenadores}
-              onLimpar={() => { filtrosCoordenadores.limpar(); buscaCoordenadores.definir(""); }}
-            />
-          </div>
+            <Cartao className="flex flex-wrap gap-2 p-4">
+              <CampoBusca
+                id="busca-coordenadores"
+                rotuloAcessivel="Buscar por nome do coordenador, nome ou código do curso"
+                placeholder="Buscar por coordenador ou curso…"
+                valor={buscaCoordenadores.valor}
+                onChange={buscaCoordenadores.definir}
+              />
+              <SeletorFiltro
+                id="filtro-curso-coordenadores"
+                rotuloAcessivel="Filtrar coordenadores por curso"
+                valor={filtrosCoordenadores.valores.curso}
+                onChange={filtrosCoordenadores.definir("curso")}
+                todos="Todos os cursos"
+                opcoes={opcoesUnicas(vinculosCoordenador, (v) => ({ valor: v.cursoId, rotulo: v.cursoNome }))}
+              />
+              <SeletorFiltro
+                id="filtro-pessoa-coordenadores"
+                rotuloAcessivel="Filtrar por coordenador"
+                valor={filtrosCoordenadores.valores.pessoa}
+                onChange={filtrosCoordenadores.definir("pessoa")}
+                todos="Todos os coordenadores"
+                opcoes={opcoesUnicas(vinculosCoordenador, (v) => ({ valor: v.coordenadorId, rotulo: v.coordenadorNome }))}
+              />
+              <LimparFiltros
+                ativo={filtrandoCoordenadores}
+                onLimpar={() => { filtrosCoordenadores.limpar(); buscaCoordenadores.definir(""); }}
+              />
+            </Cartao>
 
-          <Tabela<VinculoCoordenador>
-            minWidthPx={0}
-            linhas={coordenadoresFiltrados}
-            chave={(vinculo) => vinculo.id}
-            vazio={
-              filtrandoCoordenadores ? "Nenhum vínculo encontrado." : "Nenhum coordenador vinculado."
-            }
-            colunas={[
-              {
-                cabecalho: "Curso",
-                largura: "38%",
-                render: (vinculo) => <NomeCurso codigo={vinculo.cursoCodigo} nome={vinculo.cursoNome} />,
-              },
-              { cabecalho: "Coordenador", largura: "38%", render: (vinculo) => vinculo.coordenadorNome },
-              {
-                cabecalho: "",
-                alinhado: "direita",
-                largura: "24%",
-                render: (vinculo) => (
-                  <AcaoTabela
-                    cor="devolvido"
-                    rotulo={`Remover vínculo de ${vinculo.coordenadorNome} em ${vinculo.cursoNome}`}
-                    onClick={() =>
-                      remover("coordenador", vinculo.id, `${vinculo.coordenadorNome} em ${vinculo.cursoNome}`)
-                    }
-                  >
-                    <IconeRemover className="h-[18px] w-[18px]" />
-                  </AcaoTabela>
-                ),
-              },
-            ]}
-          />
-        </section>
-      </div>
+            <Tabela<VinculoCoordenador>
+              minWidthPx={480}
+              reiniciarEm={JSON.stringify([buscaCoordenadores.normalizado, filtrosCoordenadores.valores])}
+              linhas={coordenadoresFiltrados}
+              chave={(vinculo) => vinculo.id}
+              vazio={
+                filtrandoCoordenadores ? "Nenhum vínculo encontrado." : "Nenhum coordenador vinculado."
+              }
+              colunas={[
+                { cabecalho: "Coordenador", largura: "38%", render: (vinculo) => vinculo.coordenadorNome },
+                {
+                  cabecalho: "Curso",
+                  largura: "38%",
+                  render: (vinculo) => <NomeCurso codigo={vinculo.cursoCodigo} nome={vinculo.cursoNome} />,
+                },
+                {
+                  cabecalho: "",
+                  alinhado: "direita",
+                  largura: "24%",
+                  render: (vinculo) => (
+                    <AcaoTabela
+                      cor="devolvido"
+                      rotulo={`Remover vínculo de ${vinculo.coordenadorNome} em ${vinculo.cursoNome}`}
+                      onClick={() =>
+                        remover("coordenador", vinculo.id, `${vinculo.coordenadorNome} em ${vinculo.cursoNome}`)
+                      }
+                    >
+                      <IconeRemover className="h-[18px] w-[18px]" />
+                    </AcaoTabela>
+                  ),
+                },
+              ]}
+            />
+          </section>
+        )}
 
       {modo && (
         <ModalVinculo

@@ -242,6 +242,7 @@ export function PainelAcompanhamento({ grupos, podeExtrair }: { grupos: GrupoPer
         linhas={linhas}
         chave={(linha) => linha.cursoId}
         minWidthPx={860}
+        reiniciarEm={JSON.stringify([periodoLetivoId, busca.normalizado, filtros.valores])}
         vazio={filtrando ? "Nenhum curso com esses filtros." : "Nenhum curso neste período."}
       />
 
@@ -275,6 +276,7 @@ export function PainelAcompanhamento({ grupos, podeExtrair }: { grupos: GrupoPer
             linhas={docentesSelecionados}
             chave={(docente) => docente.docenteId}
             minWidthPx={mostrarRelatorio ? 380 : 200}
+            reiniciarEm={JSON.stringify([selecao, busca.normalizado, filtros.valores])}
             vazio="Ninguém nesta situação."
           />
         </div>

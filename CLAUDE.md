@@ -447,6 +447,13 @@ sobre as linhas que a page já carregou e já restringiu por permissão. Peças:
 `lib/filtro.ts`, `useBusca`, `useFiltros`, `SeletorFiltro` e `LimparFiltros`. Contagem de
 aba sempre já com os filtros. A extração CSV (RF21) não segue os filtros da tela.
 
+**Listas paginadas e o atual primeiro** (pedido de 2026-12-02): `Tabela` pagina de 20 em 20
+(`components/Paginacao.tsx`) e volta à primeira quando os filtros mudam (`reiniciarEm`).
+Vínculo antigo continua guardado, mas a tela abre no atual (período não encerrado):
+`/admin/vinculos` tem abas Docentes e Coordenadores — no lugar dos dois lados do mockup —
+e filtra "Períodos atuais"; o modal de vínculos do usuário esconde os anteriores até
+pedirem.
+
 ---
 
 ## Duas simplificações deliberadas

@@ -268,6 +268,7 @@ export function ListaUsuarios({
 
       <Tabela<UsuarioLinha>
         minWidthPx={720}
+        reiniciarEm={JSON.stringify([busca.normalizado, filtros.valores, aba])}
         linhas={visiveis}
         chave={(usuario) => usuario.id}
         vazio={

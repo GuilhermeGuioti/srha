@@ -169,6 +169,7 @@ export function ListaCursos({ cursos, periodoRotulo }: { cursos: CursoLinha[]; p
 
       <Tabela<CursoLinha>
         minWidthPx={700}
+        reiniciarEm={JSON.stringify([busca.normalizado, filtros.valores, aba])}
         linhas={visiveis}
         chave={(curso) => curso.id}
         vazio={
