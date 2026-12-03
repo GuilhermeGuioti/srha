@@ -1,5 +1,5 @@
 import { notFound } from "next/navigation";
-import { exigirAcessoAoRelatorio } from "../../../../../lib/auth/guards";
+import { exigirAcessoAoRelatorio, exigirSessaoPagina } from "../../../../../lib/auth/guards";
 import { prisma } from "../../../../../lib/db";
 import { SituacaoRelatorio, TipoEvento } from "../../../../../generated/prisma/enums";
 import { codigoRelatorio, formatarDataHora } from "../../../../../lib/formato";
@@ -15,6 +15,7 @@ export default async function RelatorioPage({ params }: { params: Promise<{ id: 
     notFound();
   }
 
+  await exigirSessaoPagina();
   const sessao = await exigirAcessoAoRelatorio(relatorioId, "visualizar");
 
   const relatorio = await prisma.relatorio.findUniqueOrThrow({

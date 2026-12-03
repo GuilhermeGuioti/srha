@@ -1,5 +1,5 @@
 import { notFound } from "next/navigation";
-import { exigirAcessoAoRelatorio } from "../../../../../lib/auth/guards";
+import { exigirAcessoAoRelatorio, exigirSessaoPagina } from "../../../../../lib/auth/guards";
 import { prisma } from "../../../../../lib/db";
 import { SituacaoRelatorio } from "../../../../../generated/prisma/enums";
 import { codigoRelatorio, formatarDataHora } from "../../../../../lib/formato";
@@ -14,6 +14,7 @@ export default async function AvaliacaoDetalhePage({ params }: { params: Promise
     notFound();
   }
 
+  await exigirSessaoPagina();
   // "avaliar" identifica quem é o avaliador responsável, independente da
   // situação atual — é o mesmo guard usado para aprovar/devolver.
   await exigirAcessoAoRelatorio(relatorioId, "avaliar");

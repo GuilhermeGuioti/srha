@@ -161,6 +161,13 @@ E-mail é gravado e comparado em minúsculas — o `@unique` do banco diferencia
 > duas vezes por ano a sessão está sempre velha. Vínculo novo cadastrado pela secretaria
 > não apareceria para o docente já logado.
 
+### Sessão que cai com a tela aberta
+
+Sair ou trocar de conta numa aba não avisa as outras. `components/VigiaSessao.tsx` confere
+a conta ao voltar para a aba e bloqueia a tela; `(dashboard)/error.tsx` apanha o que
+escapar. Page chama `exigirSessaoPagina` antes de `exigirPerfil` ou
+`exigirAcessoAoRelatorio`, para quem saiu cair no `/login` e não em erro.
+
 ### Sem login de desenvolvimento
 
 **Não existe login falso, nem em desenvolvimento** (removido em 2026-11-19). Não recrie

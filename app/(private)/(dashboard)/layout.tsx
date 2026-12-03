@@ -1,6 +1,7 @@
 import { exigirSessaoPagina, obterPerfis, obterUsuario } from "../../../lib/auth/guards";
 import { Perfil } from "../../../generated/prisma/enums";
 import { Nav, type LinkNav } from "../../../components/Nav";
+import { VigiaSessao } from "../../../components/VigiaSessao";
 import { BotaoVoltar } from "../../../components/BotaoVoltar";
 
 const ROTULOS_PERFIL: Record<Perfil, string> = {
@@ -46,6 +47,7 @@ export default async function DashboardLayout({ children }: LayoutProps<"/">) {
 
   return (
     <div className="flex flex-1 flex-col">
+      <VigiaSessao usuarioId={sessao.usuarioId} />
       <Nav
         nomeUsuario={usuario.nome}
         emailUsuario={usuario.email}

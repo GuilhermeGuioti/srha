@@ -1,9 +1,10 @@
-import { exigirPerfil } from "../../../../../lib/auth/guards";
+import { exigirPerfil, exigirSessaoPagina } from "../../../../../lib/auth/guards";
 import { Perfil } from "../../../../../generated/prisma/client";
 import { listarPeriodos } from "../../../../../lib/services/periodos";
 import { ListaPeriodos } from "./lista-periodos";
 
 export default async function AdminPeriodosPage() {
+  await exigirSessaoPagina();
   await exigirPerfil(Perfil.SECRETARIA);
 
   const periodos = await listarPeriodos();

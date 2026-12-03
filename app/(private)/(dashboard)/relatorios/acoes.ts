@@ -3,7 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { z } from "zod";
-import { exigirSessao, exigirAcessoAoRelatorio } from "../../../../lib/auth/guards";
+import { exigirSessaoPagina, exigirAcessoAoRelatorio } from "../../../../lib/auth/guards";
 import { obterOuCriarRascunho, submeter } from "../../../../lib/services/workflow";
 import { salvarItens } from "../../../../lib/services/itens";
 import { DiaSemana } from "../../../../generated/prisma/client";
@@ -17,7 +17,7 @@ const SchemaAbrirRelatorio = z.object({
 // A linha de Relatorio nasce aqui, na primeira vez que o docente abre o curso.
 // Redireciona em vez de devolver Resultado: é navegação, não formulário.
 export async function acaoAbrirRelatorio(formData: FormData): Promise<void> {
-  const sessao = await exigirSessao(); // 1. guard
+  const sessao = await exigirSessaoPagina(); // 1. guard (redireciona: é navegação)
   const dados = SchemaAbrirRelatorio.parse({
     cursoId: formData.get("cursoId"),
     periodoLetivoId: formData.get("periodoLetivoId"),

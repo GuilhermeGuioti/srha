@@ -1,4 +1,4 @@
-import { exigirPerfil } from "../../../../../lib/auth/guards";
+import { exigirPerfil, exigirSessaoPagina } from "../../../../../lib/auth/guards";
 import { Perfil } from "../../../../../generated/prisma/client";
 import { prisma } from "../../../../../lib/db";
 import { listarPeriodos } from "../../../../../lib/services/periodos";
@@ -7,6 +7,7 @@ import { periodoEncerrado } from "../../../../../lib/periodo";
 import { ListaVinculos } from "./lista-vinculos";
 
 export default async function AdminVinculosPage() {
+  await exigirSessaoPagina();
   await exigirPerfil(Perfil.SECRETARIA);
 
   const [periodos, vinculosDocente, vinculosCoordenador, cursosAtivos, usuariosAtivos] = await Promise.all([

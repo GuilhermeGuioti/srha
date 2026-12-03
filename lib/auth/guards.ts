@@ -44,6 +44,15 @@ export async function exigirSessao(opcoes: OpcoesSessao = {}): Promise<Sessao> {
   return { usuarioId: sessao.usuarioId };
 }
 
+// Quem este navegador está logado agora, sem estourar: é o que a tela aberta
+// compara para saber se a sessão caiu ou virou de outra pessoa (VigiaSessao).
+export async function contaAtual(): Promise<number | null> {
+  const sessao = await auth();
+  if (!sessao?.usuarioId) return null;
+  const estado = await estadoDaConta(sessao.usuarioId, sessao.versaoSessao ?? 0);
+  return estado === "inativo" || estado === "sessaoAntiga" ? null : sessao.usuarioId;
+}
+
 // Para pages (não Server Actions): sem sessão, manda pro /login em vez de
 // estourar erro na renderização.
 export async function exigirSessaoPagina(opcoes: OpcoesSessao = {}): Promise<Sessao> {

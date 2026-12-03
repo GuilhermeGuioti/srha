@@ -1,10 +1,11 @@
-import { exigirPerfil } from "../../../../../lib/auth/guards";
+import { exigirPerfil, exigirSessaoPagina } from "../../../../../lib/auth/guards";
 import { Perfil } from "../../../../../generated/prisma/client";
 import { listarCursos } from "../../../../../lib/services/cursos";
 import { listarPeriodos } from "../../../../../lib/services/periodos";
 import { ListaCursos } from "./lista-cursos";
 
 export default async function AdminCursosPage() {
+  await exigirSessaoPagina();
   await exigirPerfil(Perfil.SECRETARIA);
 
   // Docentes do período mais recente: o vínculo é por período.

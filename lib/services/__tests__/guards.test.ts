@@ -1,5 +1,5 @@
 import { prisma } from "../../db";
-import { exigirAcessoAoRelatorio, exigirSessao } from "../../auth/guards";
+import { contaAtual, exigirAcessoAoRelatorio, exigirSessao } from "../../auth/guards";
 import { submeter } from "../workflow";
 import { DiaSemana, Perfil } from "../../../generated/prisma/client";
 
@@ -166,4 +166,20 @@ test("com senha provisória nada passa além da própria troca, nem por Server A
   await expect(exigirSessao()).rejects.toThrow("Troque a senha provisória");
   await expect(exigirAcessoAoRelatorio(ambiente.relatorio.id, "editar")).rejects.toThrow("Troque a senha provisória");
   await expect(exigirSessao({ senhaProvisoria: "permitir" })).resolves.toEqual({ usuarioId: ambiente.docente.id });
+});
+
+test("a conta atual é nula sem sessão, com inativo ou com sessão antiga", async () => {
+  const ambiente = await obterAmbiente();
+  await expect(contaAtual()).resolves.toBeNull();
+  como(ambiente.docente.id);
+  versaoDoToken = 0;
+  await expect(contaAtual()).resolves.toBe(ambiente.docente.id);
+
+  versaoDoToken = 7;
+  await expect(contaAtual()).resolves.toBeNull();
+
+  como(ambiente.avaliador.id);
+  versaoDoToken = 0;
+  await prisma.usuario.update({ where: { id: ambiente.avaliador.id }, data: { ativo: false } });
+  await expect(contaAtual()).resolves.toBeNull();
 });
