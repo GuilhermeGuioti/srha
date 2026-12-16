@@ -63,9 +63,10 @@ EOF
 | `AUTH_SECRET` | Assina a sessão do Auth.js |
 | `CHAVES_CARIMBO` | Chave do código de autenticidade do PDF. Sem ela, o PDF não é gerado |
 
-As outras chaves do `.env.example` são as do Microsoft Entra ID, opcionais (sem elas o
-botão da Microsoft não aparece no `/login`), e as do seed, passadas na linha do comando
-(passo 4).
+As outras chaves do `.env.example` são a `AUTH_URL`, que em desenvolvimento fica vazia
+(serve para produção atrás de proxy, veja [Publicar em produção](#publicar-em-produção)),
+as do Microsoft Entra ID, opcionais (sem elas o botão da Microsoft não aparece no
+`/login`), e as do seed, passadas na linha do comando (passo 4).
 
 Nenhum `.env*` vai para o git, só os `.example`.
 
@@ -154,9 +155,10 @@ cursos, A e B, cada um com seu coordenador; um docente vinculado aos dois; e um
 coordenador que também é docente do próprio curso. Defina a senha provisória de cada um.
 
 1. **Docente:** entre como o docente. Na home, no curso A, clique em
-   **Começar relatório**, adicione itens (a linha nova aparece direto na lista, as horas
-   vão de 0,5 em 0,5), clique em **Salvar rascunho** e depois em
-   **Enviar para avaliação**. O total é recalculado sozinho.
+   **Começar relatório**, adicione itens (a linha nova aparece direto na lista; escolha
+   início e fim, de meia em meia hora, e as horas saem do horário), clique em
+   **Salvar rascunho** e depois em **Enviar para avaliação**. O total é recalculado
+   sozinho. Dois itens no mesmo dia com horários sobrepostos são recusados.
 2. **Roteamento:** entre como o coordenador de B: ele não vê o relatório do curso A.
    Entre como o coordenador de A: o relatório está na fila em `/avaliacao`.
 3. **Devolução:** como coordenador de A, abra o relatório e use **Devolver para ajuste**
@@ -166,9 +168,11 @@ coordenador que também é docente do próprio curso. Defina a senha provisória
    eventos em ordem, e o relatório aprovado não pode mais ser editado.
 5. **Autoaprovação:** entre como o coordenador que também é docente, faça o relatório do
    próprio curso, envie e aprove você mesmo em `/avaliacao`.
-6. **PDF e autenticidade:** em `/arquivo`, baixe o PDF de um relatório aprovado. Saia,
-   abra `/validar` (há um link no `/login`), anexe o PDF ou digite o código impresso
-   nele. A tela mostra o resumo oficial do relatório.
+6. **PDF e autenticidade:** em `/arquivo`, baixe o PDF de um relatório aprovado. Abaixo
+   do código de autenticidade, ele traz o endereço da `/validar`: o da `AUTH_URL`, ou o
+   da própria aplicação quando ela está vazia. Saia, abra `/validar` (há um link no
+   `/login`), anexe o PDF ou digite o código impresso nele. A tela mostra o resumo
+   oficial do relatório.
 7. **Secretaria:** entre como a secretaria.
    - `/acompanhamento`: situação de entrega por curso. Quem nunca abriu o relatório
      aparece como "não iniciado". Dali sai a extração CSV do período.
@@ -245,20 +249,23 @@ de testes e o primeiro cadastro.
 | O docente não consegue começar ou enviar o relatório | O prazo do período venceu ou ainda não começou. Ajuste as datas em `/admin/periodos` |
 | "O período … já foi encerrado" ao vincular ou remover docente | Período encerrado não muda. Se for mesmo preciso, estenda o encerramento em `/admin/periodos` |
 | O download do PDF falha | `CHAVES_CARIMBO` está vazia no `.env` |
-| Login recusado com `UntrustedHost`, fora da Vercel | Falta `AUTH_TRUST_HOST=true` |
+| Login recusado com `UntrustedHost` | Falta a `AUTH_URL` (ou `AUTH_TRUST_HOST=true`) |
+| O PDF traz `localhost` no endereço da validação | Atrás de proxy, falta a `AUTH_URL` com o endereço público |
+| A Microsoft recusa a URI de redirecionamento | A `AUTH_URL` está vazia ou diferente do domínio cadastrado no App registration |
 
 ## Publicar em produção
 
-O sistema foi pensado para a Vercel com um PostgreSQL gerenciado, mas não depende de
-nenhum dos dois: nenhum código conhece o provedor, e a diferença entre ambientes é só de
-variável de ambiente.
+O sistema roda em qualquer servidor com Node.js e qualquer PostgreSQL 16: nenhum código
+conhece o provedor de hospedagem nem o de banco, e a diferença entre ambientes é só de
+variável de ambiente. O manual técnico detalha a implantação (serviço, proxy, backup).
 
 ### 1. Banco
 
 PostgreSQL 16, a mesma versão do container, com duas conexões:
 
-- **pelo pooler** do provedor, em modo transaction, para a aplicação (`DATABASE_URL`).
-  Sem pooler, o pico dos dias antes do prazo esgota as conexões do banco;
+- **por um pooler** (PgBouncer ou equivalente), em modo transaction, para a aplicação
+  (`DATABASE_URL`). Sem pooler, o pico dos dias antes do prazo esgota as conexões do
+  banco;
 - **direta**, sem pooler, para o `prisma migrate` (`DIRECT_URL`), que não funciona
   através de pooler em modo transaction.
 
@@ -287,33 +294,44 @@ DATABASE_URL="<conexão direta>" SECRETARIA_INICIAL_EMAIL="<e-mail institucional
   de a secretaria entrar: vira a senha provisória dela, trocada no primeiro acesso. Não
   a guarde em lugar nenhum depois.
 
-### 3. Vercel
+### 3. Aplicação
 
-1. Importe o repositório como projeto Next.js, sem mudar os comandos: o `npm run build`
-   já roda o `prisma generate` antes do `next build`.
-2. Use Node.js 20.19 ou mais novo, com as funções na mesma região do banco.
-3. Cadastre as variáveis de produção:
+Num servidor com Node.js 20.19 ou mais novo, **a partir da raiz do repositório** (o PDF
+lê as fontes e a imagem do cabeçalho de `lib/pdf/`, relativo à pasta de trabalho):
+
+```bash
+npm ci
+npm run build                          # já roda o prisma generate antes do next build
+npx next start -H 127.0.0.1 -p 3000    # ou npm start (porta 3000, ou a da variável PORT)
+```
+
+Na frente, um proxy reverso com HTTPS (nginx, Apache, IIS ou o balanceador da
+instituição) repassando para a porta da aplicação. Mantenha o processo no ar com o
+gerenciador de serviços do servidor (systemd ou equivalente).
+
+Variáveis do serviço:
 
 | Variável | Valor |
 |---|---|
 | `DATABASE_URL` | A conexão pelo pooler |
 | `AUTH_SECRET` | `openssl rand -base64 32`, só deste ambiente. Trocá-la desconecta todo mundo |
+| `AUTH_URL` | O endereço público, `https://<domínio do sistema>`. Atrás de proxy, o `next start` enxerga só o próprio hostname e porta (`http://localhost:3000`): sem ela, o retorno do login da Microsoft e o endereço da `/validar` impresso no PDF sairiam com esse endereço interno |
+| `AUTH_TRUST_HOST` | `true`. Com a `AUTH_URL` definida é redundante; sem nenhuma das duas, o Auth.js recusa o login (`UntrustedHost`) |
 | `CHAVES_CARIMBO` | `1:` seguido de `openssl rand -base64 32` (veja o passo 4) |
 | `AUTH_MICROSOFT_ENTRA_ID_ID`, `_SECRET` e `_ISSUER` | Quando a TI fizer o App registration (veja o passo 5) |
 
-A `DIRECT_URL` e as variáveis do seed não vão para a Vercel: só servem nos comandos do
+A `DIRECT_URL` e as variáveis do seed não vão para o serviço: só servem nos comandos do
 passo 2.
 
-Fora da Vercel: `npm ci`, `npm run build` e `npm start`, a partir da raiz do repositório
-(o PDF lê as fontes de `lib/pdf/`), com as mesmas variáveis e mais
-`AUTH_TRUST_HOST=true`. Na Vercel o Auth.js confia no endereço sozinho; em outro lugar,
-sem ela, recusa o login.
+Para publicar uma versão nova: backup do banco, `npm ci`, `migrate deploy` (passo 2) se
+houver migration nova, `npm run build` e reinício do serviço, nessa ordem.
 
 ### 4. Chave do carimbo
 
 A `CHAVES_CARIMBO` assina o código de autenticidade de todo PDF de relatório aprovado.
-Guarde uma cópia dela fora da Vercel. **Nunca remova nem altere uma versão em uso**: os
-PDFs já impressos com ela passariam a dar como inválidos, e eles valem por cinco anos.
+Guarde uma cópia dela fora do servidor, junto com o backup. **Nunca remova nem altere
+uma versão em uso**: os PDFs já impressos com ela passariam a dar como inválidos, e eles
+valem por cinco anos.
 Para trocar de chave, acrescente uma versão (`1:<atual>,2:<nova>`): a de maior número
 assina os PDFs novos, e todas continuam conferindo os antigos.
 
@@ -328,8 +346,10 @@ continua valendo depois: os dois logins convivem. Quando ele vier:
   são recusados;
 - a URI de redirecionamento a cadastrar no App registration é
   `https://<domínio do sistema>/api/auth/callback/microsoft-entra-id`;
-- preencha as três variáveis juntas e publique de novo. Quem já tem cadastro entra pela
-  Microsoft com o mesmo e-mail; quem não tem continua barrado.
+- a `AUTH_URL` precisa ser esse mesmo domínio: é dela que sai a URI que o sistema manda
+  à Microsoft;
+- preencha as três variáveis juntas e reinicie a aplicação. Quem já tem cadastro entra
+  pela Microsoft com o mesmo e-mail; quem não tem continua barrado.
 
 Antes de ligar, decida se quem entra pela Microsoft pode continuar tendo senha. Hoje
 pode: a secretaria consegue definir senha provisória para qualquer conta (veja
