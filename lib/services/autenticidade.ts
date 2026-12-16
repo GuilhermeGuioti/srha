@@ -124,6 +124,17 @@ function normalizar(texto: string): string {
   return texto.toUpperCase().replace(/[\s-]/g, "").replace(/O/g, "0").replace(/[IL]/g, "1");
 }
 
+/**
+ * Endereço da tela de validação impresso no PDF. Vem da AUTH_URL, o endereço
+ * público do sistema, quando ela está definida: fora da Vercel, atrás de proxy,
+ * o `request.url` do `next start` traz o hostname e a porta do próprio servidor
+ * (`http://localhost:3000`), não o domínio. Sem ela, vale o da requisição, que
+ * na Vercel já é o público.
+ */
+export function enderecoDeValidacao(urlRequisicao: string, authUrl = process.env.AUTH_URL): string {
+  return new URL("/validar", authUrl?.trim() || urlRequisicao).toString();
+}
+
 export function formatarCodigoAutenticidade(codigo: string): string {
   return normalizar(codigo).match(/.{1,4}/g)?.join("-") ?? "";
 }

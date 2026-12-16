@@ -3,6 +3,7 @@ import { prisma } from "../../db";
 import {
   MARCADOR_PDF,
   conferirCodigoAutenticidade,
+  enderecoDeValidacao,
   extrairCodigoDoPdf,
   gerarCodigoAutenticidade,
 } from "../autenticidade";
@@ -193,4 +194,19 @@ test("o código é lido dos metadados do PDF emitido e confere", async () => {
 test("arquivo que não é PDF do SRHA não tem código", () => {
   expect(extrairCodigoDoPdf(new TextEncoder().encode("SRHA-AUTENTICIDADE:AAAA-AAAA-AAAA-AAAA-AAAA"))).toBeNull();
   expect(extrairCodigoDoPdf(new TextEncoder().encode("%PDF-1.7\n%%EOF"))).toBeNull();
+});
+
+test("endereço da validação no PDF vem da AUTH_URL, quando definida", () => {
+  // Atrás de proxy, o next start entrega a URL com o hostname e a porta do próprio servidor.
+  const doServidor = "http://localhost:3000/api/relatorios/1/pdf";
+  expect(enderecoDeValidacao(doServidor, "https://srha.instituicao.edu.br")).toBe(
+    "https://srha.instituicao.edu.br/validar",
+  );
+  expect(enderecoDeValidacao(doServidor, "https://srha.instituicao.edu.br/api/auth")).toBe(
+    "https://srha.instituicao.edu.br/validar",
+  );
+  expect(enderecoDeValidacao("https://srha.vercel.app/api/relatorios/1/pdf", undefined)).toBe(
+    "https://srha.vercel.app/validar",
+  );
+  expect(enderecoDeValidacao(doServidor, "  ")).toBe("http://localhost:3000/validar");
 });

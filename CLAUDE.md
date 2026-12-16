@@ -502,6 +502,11 @@ quem não tem conta) e no início da secretaria (decisão de 2026-10-27).
 - **Ler o código do PDF anexado dispensa biblioteca de PDF**: o react-pdf grava os
   metadados como texto puro. PDF escaneado ou salvo de novo por outro programa perde
   esse campo; nesse caso a tela pede o código digitado.
+- **O endereço da `/validar` impresso no PDF vem da `AUTH_URL`** (decisão de 2026-12-16,
+  `enderecoDeValidacao`). Fora da Vercel, atrás de proxy, o `request.url` do `next start`
+  traz o hostname e a porta do próprio servidor (`http://localhost:3000`), e o papel
+  mandaria conferir num endereço interno. Sem `AUTH_URL`, vale o da requisição, que na
+  Vercel já é o público.
 
 ---
 

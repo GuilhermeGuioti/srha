@@ -3,7 +3,7 @@ import { exigirAcessoAoRelatorio } from "../../../../../lib/auth/guards";
 import { codigoRelatorio } from "../../../../../lib/formato";
 import { DocumentoRelatorio } from "../../../../../lib/pdf/documento-relatorio";
 import { registrarFontes } from "../../../../../lib/pdf/fontes";
-import { gerarCodigoAutenticidade } from "../../../../../lib/services/autenticidade";
+import { enderecoDeValidacao, gerarCodigoAutenticidade } from "../../../../../lib/services/autenticidade";
 import { obterRelatorioAprovadoParaPdf, type RelatorioExportado } from "../../../../../lib/services/relatorios";
 
 // Uma das três exceções à regra "sem API REST" (ver CLAUDE.md): Server Action
@@ -54,9 +54,8 @@ export async function GET(requisicao: Request, { params }: { params: Promise<{ i
   } catch (erro) {
     return new Response(mensagem(erro), { status: 500 });
   }
-  // Endereço do próprio ambiente que emitiu o PDF, sem variável de ambiente a
-  // mais para manter em dia.
-  const enderecoValidacao = new URL("/validar", requisicao.url).toString();
+  // Endereço público do ambiente que emitiu o PDF (AUTH_URL, se definida).
+  const enderecoValidacao = enderecoDeValidacao(requisicao.url);
 
   registrarFontes();
   const pdf = await renderToBuffer(
