@@ -1,24 +1,51 @@
 #!/usr/bin/env python3
 """Gera o manual de utilização do SRHA (PDF).
 
-Uso: python3 docs/manual/utilizacao/build.py
-Lê as capturas em imagens/ (refeitas pelo capturas.json), recorta e numera os pontos, monta manual.html e o PDF.
+Uso: python3 docs/manual/utilizacao/build.py                    tema editorial (manual-de-utilizacao-srha-novo.pdf)
+     python3 docs/manual/utilizacao/build.py --tema classico    tema original (manual-de-utilizacao-srha.pdf)
+Lê as capturas em imagens/ (refeitas pelo capturas.json), recorta e numera os pontos, monta o HTML e o PDF. O
+conteúdo é o mesmo nos dois temas; muda só a apresentação.
 """
 import os
 import sys
 
 sys.path.insert(0, os.path.expanduser('~/.claude/skills/criar-manual/scripts'))
-from manual_lib import Anotador, Config, capa, dica, fig, fluxo, gerar, leg, paginas, parte, passo, secao, tabela  # noqa: E402
+from manual_lib import (Anotador, Config, capa, dica, fig, fluxo, gerar, leg, paginas, parte, passo, secao,  # noqa: E402
+                        sumario_auto, tabela)
 
 AQUI = os.path.dirname(os.path.abspath(__file__))
-cfg = Config(pasta=AQUI, titulo='Manual de utilização', sistema='SRHA', versao='1.0', data='dezembro de 2026',
-             cliente='Centro Universitário Barão de Mauá', logo_cliente='../../../public/logo-barao.png',
-             cor='#00679e', orientacao='paisagem',
-             fonte="'Inter', 'Noto Sans', 'DejaVu Sans', sans-serif")
+TEMA = sys.argv[sys.argv.index('--tema') + 1] if '--tema' in sys.argv else 'editorial'
+BASE = dict(pasta=AQUI, titulo='Manual de utilização', sistema='SRHA', versao='1.0', data='dezembro de 2026',
+            cliente='Centro Universitário Barão de Mauá', logo_cliente='../../../public/logo-barao.png',
+            cor='#00679e', orientacao='paisagem')
+if TEMA == 'classico':
+    cfg = Config(**BASE, tema='classico', fonte="'Inter', 'Noto Sans', 'DejaVu Sans', sans-serif")
+else:
+    # IBM Plex, as mesmas fontes do PDF oficial do SRHA (lib/pdf/fontes).
+    cfg = Config(**BASE, tema='editorial', arquivo='manual-de-utilizacao-srha-novo.pdf', html='manual-novo.html',
+                 fonte="'IBM Plex Sans', 'Noto Sans', sans-serif", fonte_titulo="'IBM Plex Serif', 'Noto Serif', serif",
+                 fonte_mono="'IBM Plex Mono', 'DejaVu Sans Mono', monospace")
 A = Anotador(cfg)
 W = 1440
 
-# Figura à esquerda, legenda à direita; "estreita" é para modal (captura de 512 px de largura).
+FONTES = '''<style>
+@font-face { font-family: 'IBM Plex Sans'; src: url('../../../lib/pdf/fontes/IBMPlexSans-Regular.woff'); font-weight: 400; }
+@font-face { font-family: 'IBM Plex Sans'; src: url('../../../lib/pdf/fontes/IBMPlexSans-SemiBold.woff'); font-weight: 600; }
+@font-face { font-family: 'IBM Plex Serif'; src: url('../../../lib/pdf/fontes/IBMPlexSerif-SemiBold.woff'); font-weight: 600; }
+@font-face { font-family: 'IBM Plex Mono'; src: url('../../../lib/pdf/fontes/IBMPlexMono-Medium.woff'); font-weight: 500; }
+</style>'''
+
+# Editorial: chave à esquerda, figura à direita; "estreita" é para modal (captura de 512 px de largura).
+ESTILO_EDITORIAL = FONTES + '''<style>
+.lado { grid-template-columns: 1fr 164mm; gap: 8mm; }
+.lado .fig { --maxh: 136mm; }
+.lado > div .fig { --maxh: 60mm; }
+.lado.estreita { grid-template-columns: 1fr 100mm; }
+.dois .fig { --maxh: 86mm; }
+.s-nao { background: #f3f4f6; color: #6b7280; }
+</style>'''
+
+# Clássico: figura à esquerda, legenda à direita.
 ESTILO = '''<style>
 .lado { grid-template-columns: 182mm 1fr; gap: 7mm; }
 .lado .fig { --maxh: 150mm; }
@@ -644,7 +671,8 @@ def corpo():
                                                                       'autêntico.')],
                            ['40%', None], 'duv'))
 
-    return ''.join([ESTILO, abertura, visao, regras, p1, s11, s12, s13, s14, s15, s16, s17, s18,
+    estilo = ESTILO if TEMA == 'classico' else ESTILO_EDITORIAL
+    return ''.join([estilo, abertura, sumario_auto(), visao, regras, p1, s11, s12, s13, s14, s15, s16, s17, s18,
                     p2, s21, s22, s23, s24, s25, s26, s27,
                     p3, s31, s32, s33, s34, s35, s36, s37, s38, s39, s310, s311, s312, s313, s314, s315, s316,
                     p4, s41, duvidas])

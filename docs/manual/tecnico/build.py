@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Gera o manual técnico (implantação e operação) do SRHA (PDF).
 
-Uso: python3 docs/manual/tecnico/build.py
+Uso: python3 docs/manual/tecnico/build.py                    tema editorial (manual-tecnico-srha-novo.pdf)
+     python3 docs/manual/tecnico/build.py --tema classico    tema original (manual-tecnico-srha.pdf)
 Para a TI que vai instalar, publicar e manter o sistema na própria infraestrutura. Todo fato sai do repositório
 (README, package.json, schema, migrations, código de autenticação) ou de teste feito no sistema rodando.
 """
@@ -12,15 +13,33 @@ sys.path.insert(0, os.path.expanduser('~/.claude/skills/criar-manual/scripts'))
 from manual_lib import Config, capa, codigo, dica, fluxo, gerar, paginas, secao, sumario, tabela  # noqa: E402
 
 AQUI = os.path.dirname(os.path.abspath(__file__))
-cfg = Config(pasta=AQUI, titulo='Manual técnico', sistema='SRHA', versao='1.0', data='dezembro de 2026',
-             cliente='Centro Universitário Barão de Mauá', logo_cliente='../../../public/logo-barao.png',
-             cor='#00679e', orientacao='retrato',
-             fonte="'Inter', 'Noto Sans', 'DejaVu Sans', sans-serif")
+TEMA = sys.argv[sys.argv.index('--tema') + 1] if '--tema' in sys.argv else 'editorial'
+BASE = dict(pasta=AQUI, titulo='Manual técnico', sistema='SRHA', versao='1.0', data='dezembro de 2026',
+            cliente='Centro Universitário Barão de Mauá', logo_cliente='../../../public/logo-barao.png',
+            cor='#00679e', orientacao='retrato')
+if TEMA == 'classico':
+    cfg = Config(**BASE, tema='classico', fonte="'Inter', 'Noto Sans', 'DejaVu Sans', sans-serif")
+else:
+    # IBM Plex, as mesmas fontes do PDF oficial do SRHA (lib/pdf/fontes).
+    cfg = Config(**BASE, tema='editorial', arquivo='manual-tecnico-srha-novo.pdf', html='manual-novo.html',
+                 fonte="'IBM Plex Sans', 'Noto Sans', sans-serif", fonte_titulo="'IBM Plex Serif', 'Noto Serif', serif",
+                 fonte_mono="'IBM Plex Mono', 'DejaVu Sans Mono', monospace")
 
 ESTILO = '''<style>
 h3.sub { font-size: 12pt; margin: 5mm 0 2mm; }
 td code, li code, p code { white-space: nowrap; }
 .rec { color: #92400e; font-weight: 600; }
+</style>'''
+
+ESTILO_EDITORIAL = '''<style>
+@font-face { font-family: 'IBM Plex Sans'; src: url('../../../lib/pdf/fontes/IBMPlexSans-Regular.woff'); font-weight: 400; }
+@font-face { font-family: 'IBM Plex Sans'; src: url('../../../lib/pdf/fontes/IBMPlexSans-SemiBold.woff'); font-weight: 600; }
+@font-face { font-family: 'IBM Plex Serif'; src: url('../../../lib/pdf/fontes/IBMPlexSerif-SemiBold.woff'); font-weight: 600; }
+@font-face { font-family: 'IBM Plex Mono'; src: url('../../../lib/pdf/fontes/IBMPlexMono-Medium.woff'); font-weight: 500; }
+h3.sub { font-size: 12.5pt; margin: 5.5mm 0 2.2mm; }
+td code, li code, p code { white-space: nowrap; }
+.rec { font: 600 6.6pt var(--f); letter-spacing: .14em; text-transform: uppercase; background: #fdf3dc; color: #8a4b00;
+  padding: .5mm 1.6mm; margin-right: 1mm; }
 </style>'''
 
 REC = '<span class="rec">Recomendação:</span> '
@@ -561,7 +580,8 @@ def corpo():
                                                                             'vinculada.'),
                           ('Todos foram desconectados', 'A <code>AUTH_SECRET</code> mudou.')], ['40%', None], 'duv'))
 
-    return ''.join([ESTILO, abertura, indice, visao, arquitetura, requisitos, instalacao, variaveis, banco,
+    estilo = ESTILO if TEMA == 'classico' else ESTILO_EDITORIAL
+    return ''.join([estilo, abertura, indice, visao, arquitetura, requisitos, instalacao, variaveis, banco,
                     autenticacao, entra, carimbo, versao, operacao, seguranca, manutencao, problemas])
 
 
